@@ -105,7 +105,7 @@ flutter build apk --release
 
 ### API Usage
 
-Every request identifies the caller via the `X-User-ID` header (any stable string you choose to represent a local user — there is no account system).
+Every request identifies the caller via the `X-User-ID` header (any stable name you choose for a local user, using letters, digits, and `.` `_` `@` `-` — there is no account system).
 
 **1. Train a personal model**
 
