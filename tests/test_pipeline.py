@@ -3,11 +3,13 @@
 import io
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from pipeline import (
     STRENGTH_CATEGORIES,
     _tag_comment,
+    build_features,
     calculate_hybrid_1rm,
     run_pipeline,
 )
@@ -224,8 +226,6 @@ class TestRunPipeline:
         assert bench.iloc[0]["Max_Weight"] == pytest.approx(105.0, abs=0.01)
 
     def test_predict_returns_float(self):
-        import pandas as pd
-
         model, feature_cols, _ = run_pipeline(_csv(*BENCH_ROWS))
         sim = pd.DataFrame({col: [0.0] for col in feature_cols})
         pred = model.predict(sim)
@@ -260,6 +260,25 @@ class TestRunPipeline:
         _, _, summary = run_pipeline(f)
         bench = summary[summary["Exercise"] == "Bench Press"]
         assert bench.iloc[1]["Days_Since_Last"] == pytest.approx(7.0, abs=0.01)
+
+    def test_features_do_not_depend_on_the_session_being_predicted(self):
+        changed = [*BENCH_ROWS[:-1], "2026-01-15,Bench Press,Chest,60,3,"]
+        X, y, _ = build_features(_csv(*BENCH_ROWS))
+        X_changed, y_changed, _ = build_features(_csv(*changed))
+        assert y.iloc[-1] != y_changed.iloc[-1]
+        pd.testing.assert_series_equal(X.iloc[-1], X_changed.iloc[-1])
+
+    def test_first_session_has_no_previous_values(self):
+        X, _, _ = build_features(_csv(*BENCH_ROWS))
+        first = X.iloc[0]
+        assert first[["Previous_1RM", "Last_Avg_Reps", "Prev_Volume_Load"]].isna().all()
+        assert first["RM_Momentum"] == 0
+
+    def test_momentum_uses_the_sessions_before_the_predicted_one(self):
+        X, y, _ = build_features(_csv(*BENCH_ROWS))
+        assert X["RM_Momentum"].iloc[1] == 0
+        assert X["RM_Momentum"].iloc[2] == pytest.approx(y.iloc[1] - y.iloc[0])
+        assert X["RM_Momentum"].iloc[3] == pytest.approx(np.polyfit([0, 1, 2], y.iloc[:3], 1)[0])
 
     def test_strength_categories_constant_is_a_set(self):
         assert isinstance(STRENGTH_CATEGORIES, set)

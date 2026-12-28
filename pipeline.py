@@ -90,10 +90,13 @@ def _rolling_slope(series: pd.Series) -> pd.Series:
     A 3-session window balances noise suppression against responsiveness:
     single-session variance is high (bad sleep, stress, nutrition can drop
     1RM by 5–10%), but wider windows lag too far behind genuine trends.
-    The first two positions always return 0 because the window isn't full yet.
+    With only two sessions the slope is their difference, matching how api.py
+    computes momentum at inference time. A single session has no trend, so it is 0.
     """
     values = series.values
     slopes = np.zeros(len(values))
+    if len(values) >= 2:
+        slopes[1] = values[1] - values[0]
     for i in range(2, len(values)):
         # polyfit([0,1,2], ...) treats sessions as evenly spaced integers.
         # Index 0 of the result is the slope coefficient.
@@ -101,19 +104,17 @@ def _rolling_slope(series: pd.Series) -> pd.Series:
     return pd.Series(slopes, index=series.index)
 
 
-def run_pipeline(uploaded_file) -> tuple:
-    """Parse a FitNotes CSV, engineer lag features, and train an XGBoost regressor.
+def build_features(uploaded_file) -> tuple:
+    """Parse a FitNotes CSV into a training matrix.
 
-    Returns (model, feature_cols, session_summary) where session_summary holds
-    the per-session aggregates used at inference time by the API.
+    Returns (X, y, session_summary). The three share one index: row i of X holds
+    only what was known before the session whose 1RM is y[i].
 
     Raises ValueError for:
     - Missing required CSV columns
     - Fewer than 10 valid strength sets after category filtering
     - No working sets remaining after drop-set and warm-up exclusion
     """
-    print("Starting pipeline...")
-
     df = pd.read_csv(uploaded_file)
     # FitNotes sometimes pads header names with trailing spaces.
     df.columns = df.columns.str.strip()
@@ -199,23 +200,21 @@ def run_pipeline(uploaded_file) -> tuple:
     by_exercise = session_summary.groupby("Exercise")
     # Fill the very first session's Days_Since_Last with 14 (a typical weekly cadence).
     session_summary["Days_Since_Last"] = by_exercise["Date"].diff().dt.days.fillna(14)
-    session_summary["Previous_1RM"] = (
-        by_exercise["Session_Max_1RM"].shift().fillna(session_summary["Session_Max_1RM"])
-    )
-    session_summary["Last_Avg_Reps"] = (
-        by_exercise["Avg_Reps"].shift().fillna(session_summary["Avg_Reps"])
-    )
-    session_summary["Prev_Volume_Load"] = (
-        by_exercise["Volume_Load"].shift().fillna(session_summary["Volume_Load"])
-    )
+    # A first session has no previous one. These stay NaN, which XGBoost handles
+    # natively; filling them from the session itself would reveal the target.
+    session_summary["Previous_1RM"] = by_exercise["Session_Max_1RM"].shift()
+    session_summary["Last_Avg_Reps"] = by_exercise["Avg_Reps"].shift()
+    session_summary["Prev_Volume_Load"] = by_exercise["Volume_Load"].shift()
     session_summary["Prev_Form_Issue"] = by_exercise["Had_Form_Issue"].shift().fillna(0).astype(int)
     session_summary["Prev_Fatigue"] = by_exercise["Had_Fatigue"].shift().fillna(0).astype(int)
     session_summary["Prev_Rep_Consistency"] = by_exercise["Rep_Consistency"].shift().fillna(1.0)
 
     # Positive momentum = 1RM is trending upward; negative = declining capacity.
-    session_summary["RM_Momentum"] = session_summary.groupby("Exercise")[
-        "Session_Max_1RM"
-    ].transform(_rolling_slope)
+    # Shifted by one session: a window ending at the current session would include
+    # the 1RM being predicted.
+    session_summary["RM_Momentum"] = by_exercise["Session_Max_1RM"].transform(
+        lambda one_rms: _rolling_slope(one_rms).shift(fill_value=0.0)
+    )
 
     # One-hot encode Exercise and Category so the model learns separate coefficients
     # per movement pattern — squat and bench press respond very differently.
@@ -237,7 +236,11 @@ def run_pipeline(uploaded_file) -> tuple:
     ]
     X = feature_matrix.drop(columns=leaky_columns, errors="ignore")
     y = feature_matrix["Session_Max_1RM"]
+    return X, y, session_summary
 
+
+def train_model(X: pd.DataFrame, y: pd.Series) -> xgb.XGBRegressor:
+    """Fit the per-user XGBoost regressor."""
     print(f"Training XGBoost on {len(X)} rows, {len(X.columns)} features...")
     model = xgb.XGBRegressor(
         n_estimators=200,
@@ -253,6 +256,18 @@ def run_pipeline(uploaded_file) -> tuple:
         random_state=42,
     )
     model.fit(X, y)
+    return model
 
+
+def run_pipeline(uploaded_file) -> tuple:
+    """Build features from a FitNotes CSV and train the model on all of them.
+
+    Returns (model, feature_cols, session_summary) where session_summary holds
+    the per-session aggregates used at inference time by the API.
+    Raises ValueError for unusable input; see build_features.
+    """
+    print("Starting pipeline...")
+    X, y, session_summary = build_features(uploaded_file)
+    model = train_model(X, y)
     print("Pipeline complete.")
     return model, list(X.columns), session_summary
