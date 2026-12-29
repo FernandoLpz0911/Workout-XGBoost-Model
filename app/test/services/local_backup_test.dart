@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:repiq/models/body_measurement.dart';
+import 'package:repiq/models/day_metadata.dart';
 import 'package:repiq/models/workout_set.dart';
 import 'package:repiq/services/local_backup.dart';
 import 'package:repiq/services/local_storage_service.dart';
@@ -37,9 +38,10 @@ void main() {
     await storage.addBodyMeasurement(
       BodyMeasurement(date: day, type: BodyMeasurementType.bodyFat, value: 18),
     );
-    await storage.saveDayMetadata({
-      '2026-03-01': {'comment': 'Leg day'},
-    });
+    await storage.saveDayMetadata(
+      '2026-03-01',
+      const DayMetadata(comment: 'Leg day'),
+    );
     await storage.saveTrainingModes({'Squat': 'strength'});
     await storage.saveProgressionAlgorithms({'Squat': 'plateauBreaker'});
     await storage.savePlateauBreakerCycleStart({'Squat': 4});
@@ -66,15 +68,15 @@ void main() {
     await fill();
     final backup = LocalBackup(storage);
     final file = await backup.write();
-    await storage.saveDayMetadata({
-      '2026-03-01': {'comment': 'Edited later'},
-    });
+    await storage.saveDayMetadata(
+      '2026-03-01',
+      const DayMetadata(comment: 'Edited later'),
+    );
     await storage.saveProgressionAlgorithms({'Squat': 'standard'});
     await storage.savePlateauBreakerCycleStart({});
     await backup.restore(file);
-    expect((await storage.loadDayMetadata())['2026-03-01'], {
-      'comment': 'Edited later',
-    });
+    final notes = await storage.loadDayMetadata();
+    expect(notes['2026-03-01']!.comment, 'Edited later');
     expect(await storage.loadProgressionAlgorithms(), {'Squat': 'standard'});
     expect(await storage.loadPlateauBreakerCycleStart(), isEmpty);
   });

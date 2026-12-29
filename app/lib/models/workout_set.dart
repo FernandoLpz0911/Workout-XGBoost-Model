@@ -7,10 +7,13 @@ import 'package:repiq/models/weight_unit.dart';
 /// - **Cardio**: [distance] + [distanceUnit] + optional [duration]
 /// - **Passive**: [duration] only (sauna, stretching, foam rolling, etc.)
 class WorkoutSet {
+  /// The row in the database. Null until the set is saved.
+  final int? id;
+
   /// Timestamp when this entry was logged.
   ///
-  /// Stored as full ISO 8601 (including milliseconds) so it can serve as a
-  /// primary key for edit and delete operations.
+  /// Imported sets only have a day, plus a few milliseconds that keep them in
+  /// order.
   final DateTime date;
 
   final String exercise;
@@ -35,6 +38,7 @@ class WorkoutSet {
   final String comment;
 
   const WorkoutSet({
+    this.id,
     required this.date,
     required this.exercise,
     required this.category,
@@ -46,8 +50,20 @@ class WorkoutSet {
     this.comment = '',
   });
 
+  WorkoutSet withId(int id) => WorkoutSet(
+    id: id,
+    date: date,
+    exercise: exercise,
+    category: category,
+    weight: weight,
+    reps: reps,
+    distance: distance,
+    distanceUnit: distanceUnit,
+    duration: duration,
+    comment: comment,
+  );
+
   Map<String, dynamic> toJson() => {
-    // Full ISO 8601 so we can match by exact millisecond on delete/edit
     'date': date.toIso8601String(),
     'exercise': exercise,
     'category': category,

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -13,6 +15,8 @@ import 'package:repiq/views/history_view.dart';
 import 'package:repiq/views/widgets/body_area.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import 'real_time.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -72,13 +76,11 @@ void main() {
       await tester.pumpAndSettle();
     }
     await tester.tap(find.byTooltip('Delete'));
-    await tester.pumpAndSettle();
+    await settle(tester);
     expect(vm.history, isEmpty);
 
     await tester.tap(find.text('Undo'));
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 100)),
-    );
+    await settle(tester);
     expect(vm.history, hasLength(1));
     expect(await tester.runAsync(storage.count), 1);
   });
@@ -134,7 +136,10 @@ void main() {
     final before = List.of(vm.history);
     await vm.deleteSet(before[1]);
     await vm.restoreSet(before[1]);
-    expect(vm.history, before);
+    expect(
+      [for (final s in vm.history) s.date],
+      [for (final s in before) s.date],
+    );
     expect(await storage.count(), 3);
     vm.dispose();
   });
@@ -181,4 +186,24 @@ void main() {
     expect(vm.session, hasLength(1));
     vm.dispose();
   });
+
+  test('a database that does not open can be tried again', () async {
+    final folder = await Directory.systemTemp.createTemp('repiq');
+    addTearDown(() => folder.delete(recursive: true));
+    // A folder in the place of the file cannot be opened as a database.
+    final blocked = Directory('${folder.path}/repiq.db')..createSync();
+    final broken = LocalStorageService(dbPath: blocked.path);
+    addTearDown(broken.close);
+    final vm = LogViewModel(storage: broken);
+    addTearDown(vm.dispose);
+    while (!vm.failedToOpen) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    expect(vm.isDictLoading, isTrue);
+
+    blocked.deleteSync();
+    await vm.open();
+    expect(vm.failedToOpen, isFalse);
+    expect(vm.isDictLoading, isFalse);
+  }, timeout: const Timeout(Duration(seconds: 20)));
 }

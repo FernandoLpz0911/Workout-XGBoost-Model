@@ -13,6 +13,8 @@ import 'package:repiq/views/log_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'real_time.dart';
+
 /// Storage on a phone that has run out of space.
 class FullStorage extends LocalStorageService {
   bool full = false;
@@ -23,9 +25,9 @@ class FullStorage extends LocalStorageService {
   }
 
   @override
-  Future<void> addSet(WorkoutSet set) async {
+  Future<WorkoutSet> addSet(WorkoutSet set) async {
     _check();
-    await super.addSet(set);
+    return super.addSet(set);
   }
 
   @override
@@ -35,9 +37,9 @@ class FullStorage extends LocalStorageService {
   }
 
   @override
-  Future<void> updateSet(WorkoutSet old, WorkoutSet updated) async {
+  Future<WorkoutSet> updateSet(int id, WorkoutSet updated) async {
     _check();
-    await super.updateSet(old, updated);
+    return super.updateSet(id, updated);
   }
 }
 
@@ -61,14 +63,6 @@ void main() {
 
   tearDown(() => storage.close());
 
-  /// Database calls and the suggestion run on real time, not test time.
-  Future<void> settle(WidgetTester tester) async {
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 300)),
-    );
-    await tester.pumpAndSettle();
-  }
-
   Future<void> openLog(WidgetTester tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(800, 1400);
@@ -87,11 +81,7 @@ void main() {
         ),
       ),
     );
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 300)),
-    );
-    await tester.pump();
-    await tester.pumpAndSettle();
+    await settle(tester);
   }
 
   Future<void> addExercise(WidgetTester tester, String exercise) async {

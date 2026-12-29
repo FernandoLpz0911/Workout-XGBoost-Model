@@ -11,6 +11,7 @@ import 'package:repiq/views/calendar_view.dart';
 import 'package:repiq/views/history_view.dart';
 import 'package:repiq/views/log_view.dart';
 import 'package:repiq/views/onboarding_view.dart';
+import 'package:repiq/views/open_failed_view.dart';
 import 'package:repiq/views/progress_view.dart';
 import 'package:repiq/views/settings_view.dart';
 import 'package:repiq/views/widgets/day_metadata_dialogs.dart';
@@ -173,7 +174,9 @@ class _AppShellState extends State<_AppShell> {
           const SizedBox(width: 8),
         ],
       ),
-      body: IndexedStack(index: _index, children: _pages),
+      body: context.select<LogViewModel, bool>((vm) => vm.failedToOpen)
+          ? OpenFailedView(onRetry: context.read<LogViewModel>().open)
+          : IndexedStack(index: _index, children: _pages),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
         onDestinationSelected: (i) => setState(() => _index = i),

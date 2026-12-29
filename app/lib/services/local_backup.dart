@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:repiq/models/body_measurement.dart';
+import 'package:repiq/models/day_metadata.dart';
 import 'package:repiq/models/workout_set.dart';
 import 'package:repiq/services/local_storage_service.dart';
 
@@ -24,7 +25,10 @@ class LocalBackup {
           'value': m.value,
         },
     ],
-    'days': await _storage.loadDayMetadata(),
+    'days': {
+      for (final e in (await _storage.loadDayMetadata()).entries)
+        e.key: e.value.toJson(),
+    },
     'trainingModes': await _storage.loadTrainingModes(),
     'algorithms': await _storage.loadProgressionAlgorithms(),
     'cycleStarts': await _storage.loadPlateauBreakerCycleStart(),
@@ -39,7 +43,7 @@ class LocalBackup {
     final Map<String, dynamic> file;
     final List<WorkoutSet> sets;
     final List<BodyMeasurement> body;
-    final Map<String, Map<String, dynamic>> days;
+    final Map<String, DayMetadata> days;
     final Map<String, String> modes, algorithms;
     final Map<String, int> starts;
     try {
@@ -60,7 +64,10 @@ class LocalBackup {
             value: (m['value'] as num).toDouble(),
           ),
       ];
-      days = Map.from(file['days'] as Map);
+      days = {
+        for (final e in (file['days'] as Map<String, dynamic>).entries)
+          e.key: DayMetadata.fromJson(e.value as Map<String, dynamic>),
+      };
       modes = Map.from(file['trainingModes'] as Map);
       algorithms = Map.from(file['algorithms'] as Map);
       starts = Map.from(file['cycleStarts'] as Map);
@@ -88,10 +95,12 @@ class LocalBackup {
         await _storage.addBodyMeasurement(m);
       }
     }
-    await _storage.saveDayMetadata({
-      ...days,
-      ...await _storage.loadDayMetadata(),
-    });
+    final notes = await _storage.loadDayMetadata();
+    for (final e in days.entries) {
+      if (!notes.containsKey(e.key)) {
+        await _storage.saveDayMetadata(e.key, e.value);
+      }
+    }
     await _storage.saveTrainingModes({
       ...modes,
       ...await _storage.loadTrainingModes(),

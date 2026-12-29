@@ -1,77 +1,34 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:path/path.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
 import 'package:repiq/models/body_measurement.dart';
+import 'package:repiq/models/day_metadata.dart';
 import 'package:repiq/models/workout_set.dart';
 import 'package:repiq/services/fitnotes_csv.dart';
+import 'package:repiq/services/local_database.dart';
 
-/// Persists all local workout data in a SQLite database.
-///
-/// Sets are keyed by a deterministic [fingerprintFor] so duplicate imports are
-/// silently ignored. Training mode preferences stay in SharedPreferences (they
-/// are a tiny map and don't benefit from SQL).
-///
-/// Migration: on the first open after upgrading from the SharedPreferences-only
-/// version, all existing sets are moved into SQLite and the old prefs key is
-/// removed.
+/// Stores everything the user enters in a SQLite database on the phone.
 class LocalStorageService {
-  static const _modesKey = 'training_modes_v1';
-  static const _algorithmsKey = 'progression_algorithms_v1';
-  static const _plateauBreakerCycleStartKey = 'plateau_breaker_cycle_start_v1';
-  static const _dayMetadataKey = 'day_metadata_v1';
   static const _migratedKey = 'sqflite_migrated_v1';
 
   LocalStorageService({String? dbPath}) : _dbPath = dbPath;
   final String? _dbPath;
 
+  Future<Database>? _opening;
   Database? _db;
 
-  Future<Database> get _database async {
-    _db ??= await _openDb();
-    return _db!;
-  }
+  Future<Database> get _database => _opening ??= _open();
 
-  static const _bodyMeasurementsTable = '''
-    CREATE TABLE body_measurements (
-      id       INTEGER PRIMARY KEY AUTOINCREMENT,
-      date_iso TEXT NOT NULL,
-      type     TEXT NOT NULL,
-      value    REAL NOT NULL
-    )
-  ''';
-
-  Future<Database> _openDb() async {
-    final path = _dbPath ?? join(await getDatabasesPath(), 'repiq.db');
-    return openDatabase(
-      path,
-      version: 2,
-      onCreate: (db, _) async {
-        await db.execute('''
-          CREATE TABLE sets (
-            fingerprint   TEXT PRIMARY KEY,
-            date_iso      TEXT NOT NULL,
-            exercise      TEXT NOT NULL,
-            category      TEXT NOT NULL,
-            weight        REAL NOT NULL DEFAULT 0.0,
-            reps          INTEGER NOT NULL DEFAULT 0,
-            distance      REAL,
-            distance_unit TEXT,
-            duration      TEXT,
-            comment       TEXT NOT NULL DEFAULT ""
-          )
-        ''');
-        await db.execute(_bodyMeasurementsTable);
-      },
-      onUpgrade: (db, oldVersion, newVersion) async {
-        if (oldVersion < 2) {
-          await db.execute(_bodyMeasurementsTable);
-        }
-      },
-    );
+  Future<Database> _open() async {
+    try {
+      return _db = await openLocalDatabase(_dbPath);
+    } catch (_) {
+      _opening = null; // Try again next time.
+      rethrow;
+    }
   }
 
   /// One-time migration from the SharedPreferences JSON blob.
@@ -91,48 +48,54 @@ class LocalStorageService {
     await prefs.setBool(_migratedKey, true);
   }
 
+  /// All sets, oldest first. Imported sets of one day keep the order of the file.
   Future<List<WorkoutSet>> loadAll() async {
     await _migrateIfNeeded();
     final db = await _database;
-    // rowid tiebreaker: date_iso alone ties for every set imported from a
-    // FitNotes CSV, which only has day-level dates. Without a deterministic
-    // tiebreaker, same-day sets come back in whatever order SQLite's query
-    // planner happens to pick rather than the order they were inserted in.
-    final rows = await db.query('sets', orderBy: 'date_iso ASC, rowid ASC');
+    final rows = await db.query('sets', orderBy: 'date_iso, id');
     return rows.map(_rowToSet).toList();
   }
 
-  /// Inserts new sets, silently skipping any duplicates.
+  /// Adds the sets that are not stored yet, so importing a file twice is safe.
   ///
-  /// [fingerprintFor] is intentionally day-level so re-importing the same
-  /// FitNotes CSV is idempotent even without a real timestamp, but that
-  /// means two genuinely separate sets that happen to share the same day,
-  /// exercise, weight, and reps (an ordinary set of straight sets, e.g.
-  /// three sets of 135 lbs × 8) would collide on that same fingerprint.
-  /// Sets are inserted in list order, so a repeat occurrence within this
-  /// batch gets a disambiguating suffix appended to its fingerprint instead
-  /// of silently overwriting the earlier one, while the first occurrence
-  /// of any signature keeps the exact same fingerprint as before, so
-  /// already-imported history is unaffected.
+  /// Three equal sets in a row are normal, so this compares how many there are:
+  /// a day with two stored and three in the file gets one more.
   Future<void> appendSets(List<WorkoutSet> newSets) async {
+    if (newSets.isEmpty) return;
     final db = await _database;
-    final batch = db.batch();
-    final seenCounts = <String, int>{};
-    for (final s in newSets) {
-      final base = fingerprintFor(s);
-      final occurrence = seenCounts.update(
-        base,
-        (v) => v + 1,
-        ifAbsent: () => 0,
-      );
-      batch.insert(
-        'sets',
-        _setToRow(s, occurrence: occurrence),
-        conflictAlgorithm: ConflictAlgorithm.ignore,
-      );
-    }
-    await batch.commit(noResult: true);
+    await db.transaction((txn) async {
+      final stored = <Object, int>{};
+      for (final row in await txn.query('sets')) {
+        stored.update(
+          _sameSet(_rowToSet(row)),
+          (n) => n + 1,
+          ifAbsent: () => 1,
+        );
+      }
+      final batch = txn.batch();
+      for (final s in newSets) {
+        final left = stored[_sameSet(s)] ?? 0;
+        if (left > 0) {
+          stored[_sameSet(s)] = left - 1;
+        } else {
+          batch.insert('sets', _setToRow(s));
+        }
+      }
+      await batch.commit(noResult: true);
+    });
   }
+
+  /// What two sets must share to count as the same one. The time of day is left
+  /// out because FitNotes does not export it.
+  static Object _sameSet(WorkoutSet s) => (
+    WorkoutSet.fmtDateStatic(s.date),
+    s.exercise,
+    s.category,
+    (s.weight, s.reps),
+    (s.distance, s.distanceUnit),
+    s.duration,
+    s.comment,
+  );
 
   Future<int> count() async {
     final db = await _database;
@@ -144,16 +107,17 @@ class LocalStorageService {
   Future<void> clear() async {
     final db = await _database;
     await db.transaction((txn) async {
-      await txn.delete('sets');
-      await txn.delete('body_measurements');
+      for (final table in [
+        'sets',
+        'body_measurements',
+        'days',
+        'exercise_settings',
+      ]) {
+        await txn.delete(table);
+      }
     });
     final prefs = await SharedPreferences.getInstance();
-    for (final key in [
-      _dayMetadataKey,
-      _modesKey,
-      _algorithmsKey,
-      _plateauBreakerCycleStartKey,
-    ]) {
+    for (final key in oldPreferenceKeys) {
       await prefs.remove(key);
     }
   }
@@ -161,13 +125,13 @@ class LocalStorageService {
   Future<void> close() async {
     await _db?.close();
     _db = null;
+    _opening = null;
   }
 
-  /// Saves one set the user just logged. Unlike [appendSets], a set equal to
-  /// one already stored that day is kept, since 3 x 8 at one weight is normal.
-  Future<void> addSet(WorkoutSet set) async {
+  /// Saves a set and returns it with its id.
+  Future<WorkoutSet> addSet(WorkoutSet set) async {
     final db = await _database;
-    await db.transaction((txn) => _insert(txn, set));
+    return set.withId(await db.insert('sets', _setToRow(set)));
   }
 
   /// Deletes all of [targets], or none if one of them fails.
@@ -175,77 +139,21 @@ class LocalStorageService {
     final db = await _database;
     await db.transaction((txn) async {
       for (final s in targets) {
-        await _delete(txn, s);
+        await txn.delete('sets', where: 'id = ?', whereArgs: [s.id!]);
       }
     });
   }
 
-  Future<void> updateSet(WorkoutSet old, WorkoutSet updated) async {
+  /// Changes the stored set [id] and returns the new one.
+  Future<WorkoutSet> updateSet(int id, WorkoutSet updated) async {
     final db = await _database;
-    await db.transaction((txn) async {
-      await _delete(txn, old);
-      await _insert(txn, updated);
-    });
-  }
-
-  /// Rows that share a fingerprint apart from its "dup" suffix, in suffix order.
-  static Future<List<Map<String, Object?>>> _equalRows(
-    Transaction txn,
-    WorkoutSet s,
-  ) {
-    final values = <String, Object?>{
-      'substr(date_iso, 1, 10)': s.date.toIso8601String().substring(0, 10),
-      'exercise': s.exercise,
-      'category': s.category,
-      'weight': s.weight,
-      'reps': s.reps,
-      'distance': s.distance,
-      'distance_unit': s.distanceUnit,
-      'duration': s.duration,
-      'comment': s.comment,
-    };
-    return txn.query(
+    await db.update(
       'sets',
-      columns: ['fingerprint', 'date_iso'],
-      // sqflite does not accept null as an argument.
-      where: [
-        for (final e in values.entries)
-          e.value == null ? '${e.key} IS NULL' : '${e.key} = ?',
-      ].join(' AND '),
-      whereArgs: [...values.values.nonNulls],
-      orderBy: 'length(fingerprint), fingerprint',
+      _setToRow(updated),
+      where: 'id = ?',
+      whereArgs: [id],
     );
-  }
-
-  static Future<void> _insert(Transaction txn, WorkoutSet s) async {
-    final taken = {for (final r in await _equalRows(txn, s)) r['fingerprint']};
-    var n = 0;
-    while (taken.contains(fingerprintFor(s, occurrence: n))) {
-      n++;
-    }
-    await txn.insert('sets', _setToRow(s, occurrence: n));
-  }
-
-  /// Deletes the row logged at the same time as [s], or the last equal one.
-  /// The last equal row then takes over the freed fingerprint, so there is
-  /// never a gap that would let a CSV import add the set a second time.
-  static Future<void> _delete(Transaction txn, WorkoutSet s) async {
-    final equal = await _equalRows(txn, s);
-    if (equal.isEmpty) return;
-    final last = equal.last['fingerprint'];
-    final target = equal.firstWhere(
-      (r) => r['date_iso'] == s.date.toIso8601String(),
-      orElse: () => equal.last,
-    )['fingerprint'];
-    await txn.delete('sets', where: 'fingerprint = ?', whereArgs: [target]);
-    if (target != last) {
-      await txn.update(
-        'sets',
-        {'fingerprint': target},
-        where: 'fingerprint = ?',
-        whereArgs: [last],
-      );
-    }
+    return updated.withId(id);
   }
 
   /// Adds the sets of a FitNotes CSV that are not stored yet. [skipped] counts
@@ -260,57 +168,79 @@ class LocalStorageService {
   Future<Uint8List> exportAsCsvBytes() async =>
       utf8.encode(writeFitNotesCsv(await loadAll()));
 
-  Future<Map<String, String>> loadTrainingModes() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_modesKey);
-    if (raw == null || raw.isEmpty) return {};
-    return (jsonDecode(raw) as Map<String, dynamic>).cast<String, String>();
+  Future<Map<String, String>> loadTrainingModes() =>
+      _loadSetting<String>('training_mode');
+
+  Future<void> saveTrainingModes(Map<String, String> modes) =>
+      _saveSetting('training_mode', modes);
+
+  Future<Map<String, String>> loadProgressionAlgorithms() =>
+      _loadSetting<String>('algorithm');
+
+  Future<void> saveProgressionAlgorithms(Map<String, String> algorithms) =>
+      _saveSetting('algorithm', algorithms);
+
+  /// How many sessions an exercise had when the plateau breaker was switched on.
+  Future<Map<String, int>> loadPlateauBreakerCycleStart() =>
+      _loadSetting<int>('cycle_start');
+
+  Future<void> savePlateauBreakerCycleStart(Map<String, int> starts) =>
+      _saveSetting('cycle_start', starts);
+
+  Future<Map<String, T>> _loadSetting<T>(String column) async {
+    final db = await _database;
+    final rows = await db.query(
+      'exercise_settings',
+      where: '$column IS NOT NULL',
+    );
+    return {for (final r in rows) r['exercise'] as String: r[column] as T};
   }
 
-  Future<void> saveTrainingModes(Map<String, String> modes) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_modesKey, jsonEncode(modes));
+  /// Replaces one setting for every exercise.
+  Future<void> _saveSetting(String column, Map<String, Object> values) async {
+    final db = await _database;
+    await db.transaction((txn) async {
+      await txn.update('exercise_settings', {column: null});
+      for (final MapEntry(:key, :value) in values.entries) {
+        await txn.insert('exercise_settings', {
+          'exercise': key,
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+        await txn.update(
+          'exercise_settings',
+          {column: value},
+          where: 'exercise = ?',
+          whereArgs: [key],
+        );
+      }
+    });
   }
 
-  Future<Map<String, String>> loadProgressionAlgorithms() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_algorithmsKey);
-    if (raw == null || raw.isEmpty) return {};
-    return (jsonDecode(raw) as Map<String, dynamic>).cast<String, String>();
+  /// Day notes and workout times, by "yyyy-MM-dd".
+  Future<Map<String, DayMetadata>> loadDayMetadata() async {
+    final db = await _database;
+    return {
+      for (final r in await db.query('days', orderBy: 'day'))
+        r['day'] as String: DayMetadata(
+          comment: r['comment'] as String,
+          startTime: r['start_time'] as String?,
+          endTime: r['end_time'] as String?,
+        ),
+    };
   }
 
-  Future<void> saveProgressionAlgorithms(Map<String, String> algorithms) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_algorithmsKey, jsonEncode(algorithms));
-  }
-
-  /// Per-exercise qualifying-session-count baseline recorded the moment an
-  /// exercise's algorithm is switched to plateau-breaker, so its wave phase
-  /// starts fresh from that point instead of the exercise's whole history.
-  Future<Map<String, int>> loadPlateauBreakerCycleStart() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_plateauBreakerCycleStartKey);
-    if (raw == null || raw.isEmpty) return {};
-    return (jsonDecode(raw) as Map<String, dynamic>).cast<String, int>();
-  }
-
-  Future<void> savePlateauBreakerCycleStart(Map<String, int> starts) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_plateauBreakerCycleStartKey, jsonEncode(starts));
-  }
-
-  /// Loads whole-day metadata (comment, start/end time) keyed by "yyyy-MM-dd".
-  Future<Map<String, Map<String, dynamic>>> loadDayMetadata() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_dayMetadataKey);
-    if (raw == null || raw.isEmpty) return {};
-    final decoded = jsonDecode(raw) as Map<String, dynamic>;
-    return decoded.map((k, v) => MapEntry(k, (v as Map<String, dynamic>)));
-  }
-
-  Future<void> saveDayMetadata(Map<String, Map<String, dynamic>> data) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_dayMetadataKey, jsonEncode(data));
+  /// Saves the note of one day. An empty one is removed.
+  Future<void> saveDayMetadata(String day, DayMetadata note) async {
+    final db = await _database;
+    if (note.isEmpty) {
+      await db.delete('days', where: 'day = ?', whereArgs: [day]);
+      return;
+    }
+    await db.insert('days', {
+      'day': day,
+      'comment': note.comment,
+      'start_time': note.startTime,
+      'end_time': note.endTime,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   Future<List<BodyMeasurement>> loadBodyMeasurements() async {
@@ -345,27 +275,7 @@ class LocalStorageService {
     await db.delete('body_measurements', where: 'id = ?', whereArgs: [id]);
   }
 
-  /// Day-level fingerprint used as the SQLite PRIMARY KEY and Firestore doc ID.
-  /// Stable across CSV re-imports; intentionally day-level so duplicate imports
-  /// are idempotent even when the original timestamp is unavailable.
-  ///
-  /// [occurrence] disambiguates multiple sets that would otherwise produce
-  /// an identical fingerprint (same day, exercise, weight, reps, etc; e.g.
-  /// a plain set of straight sets). 0 (the default) reproduces the original
-  /// fingerprint exactly, so single-occurrence sets, the overwhelming
-  /// majority, are unaffected; only the 2nd+ occurrence gets a suffix.
-  static String fingerprintFor(WorkoutSet s, {int occurrence = 0}) {
-    final d = s.date;
-    final day =
-        '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
-    final base =
-        '$day|${s.exercise}|${s.category}|${s.weight}|${s.reps}'
-        '|${s.distance}|${s.distanceUnit}|${s.duration}|${s.comment}';
-    return occurrence == 0 ? base : '$base|dup$occurrence';
-  }
-
-  static Map<String, dynamic> _setToRow(WorkoutSet s, {int occurrence = 0}) => {
-    'fingerprint': fingerprintFor(s, occurrence: occurrence),
+  static Map<String, Object?> _setToRow(WorkoutSet s) => {
     'date_iso': s.date.toIso8601String(),
     'exercise': s.exercise,
     'category': s.category,
@@ -378,6 +288,7 @@ class LocalStorageService {
   };
 
   static WorkoutSet _rowToSet(Map<String, dynamic> row) => WorkoutSet(
+    id: row['id'] as int,
     date: DateTime.parse(row['date_iso'] as String),
     exercise: row['exercise'] as String,
     category: row['category'] as String,

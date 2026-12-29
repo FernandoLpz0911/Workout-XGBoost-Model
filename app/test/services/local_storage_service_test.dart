@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:repiq/models/body_measurement.dart';
+import 'package:repiq/models/day_metadata.dart';
 import 'package:repiq/models/weight_unit.dart';
 import 'package:repiq/models/workout_set.dart';
 import 'package:repiq/services/local_storage_service.dart';
@@ -448,107 +449,56 @@ void main() {
     );
   });
 
-  group('deleteSet', () {
-    test('removes the matching set from the database', () async {
-      final set = strengthSet();
-      await storage.appendSets([set]);
-      expect(await storage.count(), 1);
-      await storage.deleteSets([set]);
-      expect(await storage.count(), 0);
-    });
-
-    test('deletes only the targeted set, leaving others intact', () async {
-      final a = strengthSet(date: DateTime(2026, 1, 1));
-      final b = strengthSet(date: DateTime(2026, 1, 2), weight: 140.0);
-      await storage.appendSets([a, b]);
+  group('one set', () {
+    test('is deleted by its id, and no other', () async {
+      final a = await storage.addSet(strengthSet());
+      final b = await storage.addSet(strengthSet());
+      expect(a.id, isNot(b.id));
       await storage.deleteSets([a]);
-      final remaining = await storage.loadAll();
-      expect(remaining.length, 1);
-      expect(remaining.first.weight, 140.0);
+      expect([for (final s in await storage.loadAll()) s.id], [b.id]);
     });
 
-    test('no-op when the set is not in the database', () async {
-      await storage.deleteSets([strengthSet()]);
-      expect(await storage.count(), 0);
+    test('keeps its id and place when it is edited', () async {
+      final set = await storage.addSet(strengthSet());
+      await storage.addSet(strengthSet());
+      final edited = await storage.updateSet(
+        set.id!,
+        strengthSet(weight: 145, reps: 6),
+      );
+      expect(edited.id, set.id);
+      final first = (await storage.loadAll()).first;
+      expect([first.id, first.weight, first.reps], [set.id, 145, 6]);
     });
+
+    test(
+      'that was never saved cannot be deleted, and nothing else is',
+      () async {
+        final saved = await storage.addSet(strengthSet());
+        await expectLater(
+          storage.deleteSets([saved, strengthSet()]),
+          throwsA(isA<TypeError>()),
+        );
+        expect(await storage.count(), 1);
+      },
+    );
   });
 
-  group('equal sets on the same day', () {
-    WorkoutSet at(int minute, {double weight = 135}) =>
-        strengthSet(date: DateTime(2026, 1, 1, 10, minute), weight: weight);
-    Future<List<int>> minutes() async => [
-      for (final s in await storage.loadAll()) s.date.minute,
-    ];
-
-    setUp(() async {
-      for (final minute in [0, 5, 10]) {
-        await storage.addSet(at(minute));
-      }
-    });
-
-    test('are all kept when logged one by one', () async {
-      expect(await minutes(), [0, 5, 10]);
-    });
-
-    test('are deleted one at a time, and it is the right one', () async {
-      await storage.deleteSets([at(0)]);
-      expect(await minutes(), [5, 10]);
-      await storage.deleteSets([at(10)]);
-      expect(await minutes(), [5]);
-      await storage.deleteSets([at(5)]);
-      expect(await minutes(), isEmpty);
-    });
-
-    test('are not lost when an edit makes two sets equal', () async {
-      await storage.addSet(at(15, weight: 140));
-      await storage.updateSet(at(15, weight: 140), at(15));
-      expect(await minutes(), [0, 5, 10, 15]);
-    });
-
-    test('can be cardio, where weight and reps are not used', () async {
-      final lap = WorkoutSet(
-        date: DateTime(2026, 1, 2),
-        exercise: 'Cycling',
-        category: 'Cardio',
-        distance: 5,
-        distanceUnit: 'mi',
-        duration: '0:20:00',
-      );
-      await storage.addSet(lap);
-      await storage.addSet(lap);
-      expect(await storage.count(), 5);
-      await storage.deleteSets([lap]);
-      await storage.deleteSets([lap]);
-      expect(await storage.count(), 3);
-    });
-
-    test('are not added again by importing the exported file', () async {
-      await storage.deleteSets([at(0)]);
+  test(
+    'importing the app\'s own export after a deletion adds nothing',
+    () async {
+      final sets = [
+        for (final minute in [0, 5, 10])
+          await storage.addSet(
+            strengthSet(date: DateTime(2026, 1, 1, 10, minute)),
+          ),
+      ];
+      await storage.deleteSets([sets.first]);
       final csv = utf8.decode(await storage.exportAsCsvBytes());
       expect((await storage.importFromCsvText(csv)).added, 0);
-      expect(await storage.count(), 2);
-    });
-  });
-
-  group('updateSet', () {
-    test('replaces old set values with updated values', () async {
-      final original = strengthSet();
-      await storage.appendSets([original]);
-      final updated = strengthSet(weight: 145.0, reps: 6);
-      await storage.updateSet(original, updated);
-      final all = await storage.loadAll();
-      expect(all.length, 1);
-      expect(all.first.weight, 145.0);
-      expect(all.first.reps, 6);
-    });
-
-    test('count stays the same after update', () async {
-      final original = strengthSet();
-      await storage.appendSets([original]);
-      await storage.updateSet(original, strengthSet(weight: 150.0));
-      expect(await storage.count(), 1);
-    });
-  });
+      await storage.deleteSets([sets.last]);
+      expect((await storage.importFromCsvText(csv)).added, 1);
+    },
+  );
 
   group('loadProgressionAlgorithms', () {
     test('returns empty map when nothing is saved', () async {
@@ -611,31 +561,21 @@ void main() {
     });
   });
 
-  group('saveDayMetadata / loadDayMetadata round-trip', () {
-    test('persists and restores day metadata keyed by date', () async {
-      await storage.saveDayMetadata({
-        '2026-01-15': {
-          'comment': 'great session',
-          'startTime': '09:00',
-          'endTime': '10:00',
-        },
-      });
-      final loaded = await storage.loadDayMetadata();
-      expect(loaded['2026-01-15']?['comment'], 'great session');
-      expect(loaded['2026-01-15']?['startTime'], '09:00');
-      expect(loaded['2026-01-15']?['endTime'], '10:00');
-    });
-
-    test('overwrites previous metadata on re-save', () async {
-      await storage.saveDayMetadata({
-        '2026-01-15': {'comment': 'first'},
-      });
-      await storage.saveDayMetadata({
-        '2026-01-15': {'comment': 'second'},
-      });
-      final loaded = await storage.loadDayMetadata();
-      expect(loaded['2026-01-15']?['comment'], 'second');
-    });
+  test('a day note is saved, replaced, and removed when empty', () async {
+    const day = '2026-01-15';
+    await storage.saveDayMetadata(
+      day,
+      const DayMetadata(comment: 'first', startTime: '09:00', endTime: '10:00'),
+    );
+    final note = (await storage.loadDayMetadata())[day]!;
+    expect(
+      [note.comment, note.startTime, note.endTime],
+      ['first', '09:00', '10:00'],
+    );
+    await storage.saveDayMetadata(day, const DayMetadata(comment: 'second'));
+    expect((await storage.loadDayMetadata())[day]!.comment, 'second');
+    await storage.saveDayMetadata(day, const DayMetadata());
+    expect(await storage.loadDayMetadata(), isEmpty);
   });
 
   group('body measurements', () {

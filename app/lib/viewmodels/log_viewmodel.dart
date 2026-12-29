@@ -239,7 +239,7 @@ class LogViewModel extends ChangeNotifier with WidgetsBindingObserver {
   LogViewModel({LocalStorageService? storage})
     : _storage = storage ?? LocalStorageService() {
     WidgetsBinding.instance.addObserver(this);
-    _initialize();
+    open();
   }
 
   TrainingMode trainingModeFor(String exercise) =>
@@ -279,19 +279,29 @@ class LogViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
   void _invalidateHistoryCache() => _historyByDateCache = null;
 
-  Future<void> _initialize() async {
+  /// True when the database could not be opened. Nothing is deleted then, and
+  /// [open] can be tried again.
+  bool failedToOpen = false;
+
+  Future<void> open() async {
     isDictLoading = true;
+    failedToOpen = false;
     notifyListeners();
-    _prefs = await SharedPreferences.getInstance();
-    await _loadHistory();
-    await _loadTrainingModes();
-    await _loadProgressionAlgorithms();
-    await _loadPlateauBreakerCycleStart();
-    await _seedPlateauBreakerAlgorithmsIfNeeded();
-    await _loadDayMetadata();
-    _rebuildDict();
-    _loadTodaySession();
-    isDictLoading = false;
+    try {
+      _prefs = await SharedPreferences.getInstance();
+      await _loadHistory();
+      await _loadTrainingModes();
+      await _loadProgressionAlgorithms();
+      await _loadPlateauBreakerCycleStart();
+      await _seedPlateauBreakerAlgorithmsIfNeeded();
+      await _loadDayMetadata();
+      _rebuildDict();
+      _loadTodaySession();
+      isDictLoading = false;
+    } catch (e) {
+      debugPrint('Could not open the database: $e');
+      failedToOpen = true;
+    }
     notifyListeners();
   }
 
@@ -377,22 +387,18 @@ class LogViewModel extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> _loadDayMetadata() async {
-    final raw = await _storage.loadDayMetadata();
-    _dayMetadata = raw.map((k, v) => MapEntry(k, DayMetadata.fromJson(v)));
+    _dayMetadata = await _storage.loadDayMetadata();
   }
 
   DayMetadata dayMetadataFor(String dateKey) =>
       _dayMetadata[dateKey] ?? const DayMetadata();
 
-  Future<bool> setDayMetadata(String dateKey, DayMetadata meta) {
-    final next = {..._dayMetadata, dateKey: meta}
-      ..removeWhere((_, m) => m.isEmpty);
-    return _write(
-      () =>
-          _storage.saveDayMetadata(next.map((k, v) => MapEntry(k, v.toJson()))),
-      () => _dayMetadata = next,
-    );
-  }
+  Future<bool> setDayMetadata(String dateKey, DayMetadata meta) => _write(
+    () => _storage.saveDayMetadata(dateKey, meta),
+    (_) => meta.isEmpty
+        ? _dayMetadata.remove(dateKey)
+        : _dayMetadata[dateKey] = meta,
+  );
 
   void _rebuildDict() {
     final map = <String, Set<String>>{};
@@ -578,17 +584,18 @@ class LogViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Writes to the phone first and changes the screen only if that worked, so
   /// the app never shows something that would be gone after a restart.
-  Future<bool> _write(
-    Future<void> Function() write,
-    void Function() apply,
+  Future<bool> _write<T>(
+    Future<T> Function() write,
+    void Function(T saved) apply,
   ) async {
+    final T saved;
     try {
-      await write();
+      saved = await write();
     } catch (e) {
       debugPrint('Write failed: $e');
       return false;
     }
-    apply();
+    apply(saved);
     _invalidateHistoryCache();
     localSetCount = history.length;
     notifyListeners();
@@ -598,9 +605,9 @@ class LogViewModel extends ChangeNotifier with WidgetsBindingObserver {
   /// These return false when the phone could not save the change. Show that with
   /// `tellIfNotSaved`.
   Future<bool> logSet(SessionExercise ex, WorkoutSet set) =>
-      _write(() => _storage.addSet(set), () {
-        ex.sets.add(set);
-        history.insert(0, set);
+      _write(() => _storage.addSet(set), (saved) {
+        ex.sets.add(saved);
+        history.insert(0, saved);
         _scheduleReminderIfNeeded();
       });
 
@@ -613,20 +620,20 @@ class LogViewModel extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<bool> updateSet(WorkoutSet old, WorkoutSet updated) =>
-      _write(() => _storage.updateSet(old, updated), () {
+      _write(() => _storage.updateSet(old.id!, updated), (saved) {
         final hi = history.indexOf(old);
-        if (hi != -1) history[hi] = updated;
+        if (hi != -1) history[hi] = saved;
         for (final ex in session) {
           final si = ex.sets.indexOf(old);
           if (si == -1) continue;
-          ex.sets[si] = updated;
+          ex.sets[si] = saved;
           break;
         }
         _refreshRec(updated.exercise);
       });
 
   Future<bool> deleteSet(WorkoutSet set) =>
-      _write(() => _storage.deleteSets([set]), () {
+      _write(() => _storage.deleteSets([set]), (_) {
         history.remove(set);
         for (final ex in session) {
           if (ex.sets.remove(set)) break;
@@ -636,13 +643,13 @@ class LogViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Puts back a set that [deleteSet] removed.
   Future<bool> restoreSet(WorkoutSet set) =>
-      _write(() => _storage.addSet(set), () {
+      _write(() => _storage.addSet(set), (saved) {
         final older = history.indexWhere((s) => s.date.isBefore(set.date));
-        history.insert(older == -1 ? history.length : older, set);
+        history.insert(older == -1 ? history.length : older, saved);
         if (_fmtDate(set.date) == _sessionDay) {
           for (final ex in session) {
             if (ex.exercise == set.exercise && ex.category == set.category) {
-              ex.sets.add(set);
+              ex.sets.add(saved);
               ex.sets.sort((a, b) => a.date.compareTo(b.date));
               break;
             }
@@ -652,7 +659,7 @@ class LogViewModel extends ChangeNotifier with WidgetsBindingObserver {
       });
 
   Future<bool> removeExercise(SessionExercise ex) =>
-      _write(() => _storage.deleteSets(ex.sets), () {
+      _write(() => _storage.deleteSets(ex.sets), (_) {
         session.remove(ex);
         ex.sets.forEach(history.remove);
         _saveSessionOrder();
@@ -684,8 +691,6 @@ class LogViewModel extends ChangeNotifier with WidgetsBindingObserver {
       history = indexed.map((e) => e.value).toList();
       _invalidateHistoryCache();
       localSetCount = history.length;
-    } catch (e) {
-      debugPrint('History load error: $e');
     } finally {
       isHistoryLoading = false;
       notifyListeners();
