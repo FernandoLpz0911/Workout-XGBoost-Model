@@ -796,7 +796,7 @@ class _AddExerciseDialogState extends State<_AddExerciseDialog> {
         const SizedBox(height: 4),
         Text(
           _algorithm == ProgressionAlgorithm.plateauBreaker
-              ? 'For exercises that stall for you — cycles intensity in waves instead of a straight line up.'
+              ? 'For exercises that stall for you. Cycles intensity in waves instead of a straight line up.'
               : 'Add weight when you hit the rep target, hold and build reps otherwise.',
           style: const TextStyle(fontSize: 11, color: Colors.grey),
         ),

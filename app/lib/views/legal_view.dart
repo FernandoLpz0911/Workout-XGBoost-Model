@@ -32,8 +32,6 @@ class LegalView extends StatelessWidget {
   }
 }
 
-// ── Policy text ───────────────────────────────────────────────────────────────
-
 const _kPrivacyPolicy = '''
 Last updated: June 2026
 
@@ -45,9 +43,9 @@ None. RepIQ has no internet connection, no accounts, and no analytics. All data 
 
 YOUR WORKOUT DATA
 
-• Everything you log — exercises, sets, weights, reps, notes — is stored only on your device using SQLite.
+• Everything you log (exercises, sets, weights, reps, notes) is stored only on your device using SQLite.
 • No data is ever sent to a server or third party.
-• You can delete all stored data at any time from Settings → Clear All Local Data.
+• You can delete all stored data at any time from Settings > Clear All Local Data.
 
 OPEN SOURCE
 

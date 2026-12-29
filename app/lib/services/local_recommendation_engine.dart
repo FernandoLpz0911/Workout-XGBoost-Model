@@ -2,7 +2,7 @@ import 'dart:math';
 import 'package:repiq/models/recommendation_models.dart';
 import 'package:repiq/models/workout_set.dart';
 
-/// Fully offline recommendation engine — mirrors the Python/XGBoost pipeline
+/// Fully offline recommendation engine: mirrors the Python/XGBoost pipeline
 /// logic in Dart so the app never needs a network connection.
 ///
 /// All computation is derived from the user's local [WorkoutSet] history.
@@ -11,8 +11,8 @@ import 'package:repiq/models/workout_set.dart';
 class LocalRecommendationEngine {
   /// Estimates 1-rep max using the best formula for the given rep count.
   ///
-  /// - Brzycki  for 1–6 reps (accurate at very high intensities)
-  /// - Epley    for 7–11 reps (general-purpose)
+  /// - Brzycki  for 1-6 reps (accurate at very high intensities)
+  /// - Epley    for 7-11 reps (general-purpose)
   /// - Mayhew   for 12+ reps (better at higher rep ranges)
   static double calcOneRM(double weight, int reps) {
     if (reps <= 0 || weight <= 0) return 0;
@@ -37,7 +37,7 @@ class LocalRecommendationEngine {
     'Arms': 0.85,
   };
 
-  /// Least-squares slope across [ys] — used to detect rising/falling 1RM
+  /// Least-squares slope across [ys], used to detect rising/falling 1RM
   /// momentum over the last three sessions.
   static double _slope(List<double> ys) {
     if (ys.length < 2) return 0.0;
@@ -55,7 +55,7 @@ class LocalRecommendationEngine {
   /// Negation cues that, when they appear shortly before a matched keyword,
   /// mean the comment is denying the issue rather than reporting it (e.g.
   /// "nothing felt wrong", "not tired today"). Checked within a short
-  /// character window immediately before the keyword — not a full parse,
+  /// character window immediately before the keyword, not a full parse,
   /// just enough to catch the common phrasings.
   static const _negationCues = [
     'not ',
@@ -126,7 +126,7 @@ class LocalRecommendationEngine {
   }
 
   /// True for assistance-machine exercises (e.g. "Assisted Pull Up"), where
-  /// the tracked weight is assistance provided rather than load lifted —
+  /// the tracked weight is assistance provided rather than load lifted;
   /// less weight means less assistance, i.e. more progress. The inverse of
   /// every other exercise, so these never go through the 1RM-based standard
   /// or plateau-breaker paths.
@@ -159,7 +159,7 @@ class LocalRecommendationEngine {
   }
 
   /// True when the last 4 sessions show less than 2 % e1RM gain from the
-  /// oldest of the window to its best — indicates a true plateau rather
+  /// oldest of the window to its best; indicates a true plateau rather
   /// than normal fluctuation. Percentage-based rather than a flat lb bar so
   /// it scales with the weight being lifted: 2.5 lbs is a real jump on a
   /// 50 lb accessory lift but noise on a 400 lb deadlift.
@@ -174,7 +174,7 @@ class LocalRecommendationEngine {
   }
 
   /// Drops today's own sets so a recommendation computed mid-workout still
-  /// treats the last *completed* day as "last session" — otherwise, logging
+  /// treats the last *completed* day as "last session"; otherwise, logging
   /// a set makes today itself the new "last session" for the very next
   /// recommendation, letting the plan (and any plateau/deload verdict) flip
   /// mid-session instead of staying stable until the next day's session.
@@ -278,7 +278,7 @@ class LocalRecommendationEngine {
   }
 
   /// Progression for assistance-machine exercises. The tracked weight is
-  /// assistance, not load lifted, so 1RM-based math doesn't apply — progress
+  /// assistance, not load lifted, so 1RM-based math doesn't apply; progress
   /// is judged by reps at a given assistance level, and "progression" means
   /// *reducing* assistance once reps graduate.
   static Recommendation _recommendAssisted({
@@ -300,7 +300,7 @@ class LocalRecommendationEngine {
       return Recommendation(
         targetReps: defaultReps,
         targetWeight: 0.0,
-        status: 'NEW EXERCISE: No history — log your first sets',
+        status: 'NEW EXERCISE: No history, log your first sets',
         predicted1RM: 0,
         required1RM: 0,
         notesInsight:
@@ -328,12 +328,12 @@ class LocalRecommendationEngine {
     } else if (lastAssistance <= 0) {
       targetWeight = 0.0;
       // Keeps climbing from what was actually done instead of capping at a
-      // fixed +2 forever — otherwise a lifter well past graduation can get
+      // fixed +2 forever: otherwise a lifter well past graduation can get
       // handed a target lower than the reps they already achieved.
       targetReps = lastAvgReps >= graduationReps
           ? lastAvgReps.round() + 2
           : defaultReps;
-      status = 'BODYWEIGHT: No assistance needed — add reps to progress';
+      status = 'BODYWEIGHT: No assistance needed, add reps to progress';
     } else if (lastAvgReps >= graduationReps) {
       targetWeight = max(0.0, lastAssistance - assistanceDecrement);
       targetReps = defaultReps;
@@ -352,7 +352,7 @@ class LocalRecommendationEngine {
       predicted1RM: 0,
       required1RM: 0,
       notesInsight:
-          'Assistance-machine exercise — less assistance weight means more '
+          'Assistance-machine exercise: less assistance weight means more '
           'progress. Estimated-1RM tracking is skipped since it doesn\'t '
           'apply to assistance values.',
     );
@@ -364,8 +364,8 @@ class LocalRecommendationEngine {
     required List<WorkoutSet> allHistory,
     TrainingMode mode = TrainingMode.hypertrophy,
   }) {
-    // Hypertrophy: moderate weight, 8–12 rep range, +2.5 lb jumps
-    // Strength:    heavy weight,    3–6 rep range,  +5.0 lb jumps
+    // Hypertrophy: moderate weight, 8-12 rep range, +2.5 lb jumps
+    // Strength:    heavy weight,    3-6 rep range,  +5.0 lb jumps
     final bool isStrength = mode == TrainingMode.strength;
     final int defaultReps = isStrength ? 5 : 10;
     final int graduationReps = isStrength ? 6 : 12;
@@ -383,7 +383,7 @@ class LocalRecommendationEngine {
       return Recommendation(
         targetReps: defaultReps,
         targetWeight: 0.0,
-        status: 'NEW EXERCISE: No history — log your first sets',
+        status: 'NEW EXERCISE: No history, log your first sets',
         predicted1RM: 0,
         required1RM: 0,
         notesInsight:
@@ -392,11 +392,11 @@ class LocalRecommendationEngine {
     }
 
     final lastSess = workingSessions.last;
-    // The weight the recommendation is actually built around — the one most
+    // The weight the recommendation is actually built around: the one most
     // of the session's sets used, not necessarily its single heaviest set
     // (e.g. a top single sitting on top of several lighter backoff sets).
     final lastMaxW = _workingSetWeight(lastSess);
-    // Only sets AT that weight count toward "how many reps did I get" — a
+    // Only sets AT that weight count toward "how many reps did I get"; a
     // backoff set at a different, lower weight isn't evidence of readiness
     // for more reps at the weight actually being carried forward.
     final workSets = lastSess.where((s) => s.weight == lastMaxW).toList();
@@ -408,7 +408,7 @@ class LocalRecommendationEngine {
     final hadFormIssue = lastSess.any((s) => _isFormIssue(s.comment));
     final hadFatigue = lastSess.any((s) => _isFatigue(s.comment));
 
-    // Linear slope over the last 3 sessions — positive means the 1RM is
+    // Linear slope over the last 3 sessions. Positive means the 1RM is
     // climbing, negative means it's declining (possible overtraining signal).
     final recentSessions = workingSessions.length >= 3
         ? workingSessions.sublist(workingSessions.length - 3)
@@ -419,7 +419,7 @@ class LocalRecommendationEngine {
     final momentum = _slope(recent1RMs);
 
     // Rep consistency: a ratio < 0.5 means reps collapsed across sets at the
-    // same weight (e.g. 10 → 7 → 3), suggesting it was too heavy to sustain.
+    // same weight (e.g. 10 -> 7 -> 3), suggesting it was too heavy to sustain.
     // Restricted to workSets so an intentional top-single-then-backoff
     // structure doesn't misread as a fatigue collapse.
     final repVals = workSets.map((s) => s.reps.toDouble()).toList();
@@ -445,7 +445,7 @@ class LocalRecommendationEngine {
       targetWeight = ((lastMaxW * 0.6) / 2.5).round() * 2.5;
       targetReps = 15;
       baseStatus =
-          'DELOAD: Plateau detected — back off to rebuild work capacity';
+          'DELOAD: Plateau detected, back off to rebuild work capacity';
     } else if (lastAvgReps >= graduationReps) {
       targetWeight = lastMaxW + weightIncrement;
       targetReps = defaultReps;
@@ -453,7 +453,7 @@ class LocalRecommendationEngine {
     } else if (lastAvgReps < stabilizeThreshold) {
       targetWeight = lastMaxW;
       // Step up gradually from what was actually done rather than jumping
-      // straight to the stabilize ceiling — a one-rep session shouldn't be
+      // straight to the stabilize ceiling: a one-rep session shouldn't be
       // asked to more-than-triple in one go.
       targetReps = min(stabilizeReps, lastAvgReps.round() + 1);
       baseStatus = '$modeLabel STABILIZATION: Build rep count first';
@@ -465,7 +465,7 @@ class LocalRecommendationEngine {
     }
 
     final threshold = _categoryThresholds[category] ?? 0.95;
-    // The baseStatus target's required 1RM — used only to judge whether that
+    // The baseStatus target's required 1RM, used only to judge whether that
     // target is too ambitious for the safety override below. The version
     // actually returned to the caller is recomputed after the overrides
     // settle on a final targetWeight/targetReps, further down.
@@ -473,7 +473,7 @@ class LocalRecommendationEngine {
     String status;
 
     if (lastMaxW == 0) {
-      // Bodyweight exercise — always weightless, regardless of what the
+      // Bodyweight exercise: always weightless, regardless of what the
       // baseStatus branch above computed (e.g. the graduation branch adds
       // weightIncrement to a 0 base, which must not leak through here).
       targetWeight = 0.0;
@@ -482,16 +482,16 @@ class LocalRecommendationEngine {
           : defaultReps;
       status = 'BODYWEIGHT: Add reps to progress';
     } else if (momentum < -2.0 && last1RM < baseRequired1RM * threshold) {
-      // Declining trend combined with an ambitious target — pull back weight
+      // Declining trend combined with an ambitious target; pull back weight
       // to stay within the safety threshold rather than risk regression/injury.
       var adjusted = (_workingWeight(last1RM, targetReps) / 2.5).round() * 2.5;
       if (adjusted <= 0) adjusted = lastMaxW;
       targetWeight = adjusted.toDouble();
-      status = 'ML OVERRIDE: Declining trend — weight adjusted for safety';
+      status = 'ML OVERRIDE: Declining trend, weight adjusted for safety';
     } else if (repConsistency < 0.5 && !hadFormIssue) {
       targetWeight = lastMaxW;
       targetReps = defaultReps;
-      status = 'STABILIZATION: Rep drop detected — build consistency';
+      status = 'STABILIZATION: Rep drop detected, build consistency';
     } else {
       status = baseStatus;
     }
@@ -504,7 +504,7 @@ class LocalRecommendationEngine {
     final insights = <String>[];
     if (hadFormIssue) {
       insights.add(
-        'Form issues were logged last session — prioritize technique over load today.',
+        'Form issues were logged last session, so prioritize technique over load today.',
       );
     }
     if (plateauDetected) {
@@ -514,18 +514,16 @@ class LocalRecommendationEngine {
     }
     if (hadFatigue) {
       insights.add(
-        'Grip or muscle fatigue was logged last session — '
+        'Grip or muscle fatigue was logged last session. '
         'consider a grip aid or an extra rest day.',
       );
     }
     if (momentum < -2.0) {
       insights.add(
-        '1RM has been declining recently — a deload or extra recovery may help.',
+        '1RM has been declining recently. A deload or extra recovery may help.',
       );
     } else if (momentum > 5.0) {
-      insights.add(
-        'Strong momentum — your 1RM has been climbing consistently!',
-      );
+      insights.add('Strong momentum, your 1RM has been climbing consistently!');
     }
 
     return Recommendation(
@@ -539,10 +537,9 @@ class LocalRecommendationEngine {
   }
 
   /// Cycles intensity for exercises the user has flagged as chronically
-  /// slow-progressing, instead of chasing a straight line up. Design and
-  /// numeric parameters are from docs/research/plateau-breaker-algorithm.md:
-  /// a 3-session repeating wave (Heavy 5 reps @110% → Moderate 10 reps
-  /// @100% → Light 18 reps @67.5%, all relative to a 3-session rolling-average
+  /// slow-progressing, instead of chasing a straight line up:
+  /// a 3-session repeating wave (Heavy 5 reps @110% -> Moderate 10 reps
+  /// @100% -> Light 18 reps @67.5%, all relative to a 3-session rolling-average
   /// working weight), with a noise-resistant 6-session rolling 3-vs-3-average
   /// exit check (≥6% e1RM gain and a positive slope hands control back to
   /// [_recommendStandard]).
@@ -561,7 +558,7 @@ class LocalRecommendationEngine {
       return Recommendation(
         targetReps: isStrength ? 5 : 10,
         targetWeight: 0.0,
-        status: 'NEW EXERCISE: No history — log your first sets',
+        status: 'NEW EXERCISE: No history, log your first sets',
         predicted1RM: 0,
         required1RM: 0,
         notesInsight:
@@ -591,7 +588,7 @@ class LocalRecommendationEngine {
     final hadFatigue = lastSess.any((s) => _isFatigue(s.comment));
 
     // Robust trend window: last 6 sessions (or fewer if not yet available),
-    // compared as rolling 3-vs-3 averages rather than a single noisy point —
+    // compared as rolling 3-vs-3 averages rather than a single noisy point;
     // this is what avoids the false-positive the crude first-vs-max
     // `_isPlateaued` check produces on noisy single sessions.
     final windowSize = min(6, workingSessions.length);
@@ -611,7 +608,7 @@ class LocalRecommendationEngine {
         : (lastAvg - firstAvg) / firstAvg * 100;
     final trendSlope = _slope(e1RMs);
 
-    // Exit condition: the plateau has genuinely broken — hand back to the
+    // Exit condition: the plateau has genuinely broken; hand back to the
     // standard algorithm. Uses a higher threshold (6%) than the implicit
     // "stay in cycle" range so the mode doesn't flap on borderline data.
     if (pctChange >= 6.0 && trendSlope > 0) {
@@ -626,11 +623,11 @@ class LocalRecommendationEngine {
         targetWeight: result.targetWeight,
         status:
             'PLATEAU-BREAKER: Plateau broken (+${pctChange.toStringAsFixed(1)}% '
-            'over last $n sessions) — standard progression resumed',
+            'over last $n sessions), standard progression resumed',
         predicted1RM: result.predicted1RM,
         required1RM: result.required1RM,
         notesInsight:
-            'Your plateau-breaker cycle worked — 1RM is trending up again. '
+            'Your plateau-breaker cycle worked. 1RM is trending up again. '
             'Switching back to normal linear progression. ${result.notesInsight}',
       );
     }
@@ -644,7 +641,7 @@ class LocalRecommendationEngine {
         predicted1RM: last1RM,
         required1RM: lastMaxW * (1 + 0.0333 * formReps),
         notesInsight:
-            'Form issues were logged last session — pausing the '
+            'Form issues were logged last session, so pausing the '
             'plateau-breaker cycle until technique is solid.',
       );
     }
@@ -660,7 +657,7 @@ class LocalRecommendationEngine {
 
     // Wave phase counts sessions since the cycle was actually started for
     // this exercise (persisted by the caller when the algorithm is first
-    // switched to plateau-breaker), not the exercise's whole history — so
+    // switched to plateau-breaker), not the exercise's whole history, so
     // turning the mode on doesn't drop you mid-wave from sessions logged
     // before it was ever enabled. cycleStartSessionCount defaults to 0 for
     // callers that don't track it, preserving the old whole-history count.
@@ -681,19 +678,19 @@ class LocalRecommendationEngine {
         5,
         baselineWeight * 1.10,
         'Heavy Wave',
-        'Low reps, elevated load — novel stimulus',
+        'Low reps, elevated load: novel stimulus',
       ),
       1 => (
         10,
         baselineWeight * 1.00,
         'Moderate Wave',
-        'Baseline reload — reinforce normal rep range',
+        'Baseline reload: reinforce normal rep range',
       ),
       _ => (
         18,
         baselineWeight * 0.675,
         'Light Wave',
-        'High-rep deload — recover work capacity',
+        'High-rep deload: recover work capacity',
       ),
     };
 
@@ -715,12 +712,12 @@ class LocalRecommendationEngine {
 
     final insights = <String>[
       '$phaseDetail.',
-      'Trailing $n-session e1RM change: ${pctChange.toStringAsFixed(1)}% — '
+      'Trailing $n-session e1RM change: ${pctChange.toStringAsFixed(1)}%; '
           'still within plateau range (exits automatically at +6% with a '
           'rising trend).',
     ];
     if (hadFatigue) {
-      insights.add('Fatigue was logged last session — consider extra rest.');
+      insights.add('Fatigue was logged last session. Consider extra rest.');
     }
     if (sessionsIntoCycle >= 12 && pctChange < 6.0) {
       insights.add(

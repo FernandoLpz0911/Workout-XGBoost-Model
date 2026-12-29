@@ -27,7 +27,7 @@ Future<void> showWorkoutCommentDialog(
 }
 
 /// Content of [showWorkoutCommentDialog]. Owns its [TextEditingController]
-/// so it's only disposed once the dialog widget itself is unmounted — not
+/// so it's only disposed once the dialog widget itself is unmounted, not
 /// immediately after [Navigator.pop], which returns before the dialog's
 /// exit animation (and its last rebuild) has finished.
 class _WorkoutCommentDialog extends StatefulWidget {

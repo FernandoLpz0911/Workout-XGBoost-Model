@@ -32,8 +32,8 @@ android {
     }
 
     // Release signing only configures itself when the REPIQ_* keystore properties are
-    // supplied (a real release build). Without them — e.g. CI building a debug/test
-    // APK — release falls back to the auto-generated debug key instead of crashing
+    // supplied (a real release build). Without them, e.g. when CI builds a debug
+    // APK, release falls back to the auto-generated debug key instead of crashing
     // Gradle configuration on a null keystore path.
     val hasReleaseKeystore = project.hasProperty("REPIQ_STORE_FILE")
 

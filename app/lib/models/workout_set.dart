@@ -1,6 +1,6 @@
 import 'package:repiq/models/weight_unit.dart';
 
-/// A single logged entry — one set, lap, or passive session.
+/// A single logged entry: one set, lap, or passive session.
 ///
 /// Covers three exercise types:
 /// - **Strength**: [weight] + [reps]

@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:repiq/models/recommendation_models.dart';
 
 void main() {
-  group('Recommendation — fromJson', () {
+  group('Recommendation: fromJson', () {
     test('parses all fields correctly', () {
       final json = {
         'target_reps': 8,
@@ -48,7 +48,7 @@ void main() {
     });
   });
 
-  group('Recommendation — const constructor', () {
+  group('Recommendation: const constructor', () {
     test('default notesInsight is empty string', () {
       const rec = Recommendation(
         targetReps: 8,

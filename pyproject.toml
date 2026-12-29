@@ -1,15 +1,12 @@
 [tool.ruff]
 line-length = 100
 target-version = "py310"
-# .claude/ ships Claude Code tooling/plugin scripts, not project code —
-# exclude it so lint/format only ever run against what this repo actually owns.
-extend-exclude = [".claude"]
 
 [tool.ruff.lint]
 # E: pycodestyle errors  F: pyflakes  I: isort  W: pycodestyle warnings
 select = ["E", "F", "I", "W"]
 ignore = [
-    "E501",  # line too long — handled by the formatter, not the linter
+    "E501",  # the formatter handles line length
 ]
 
 [tool.pytest.ini_options]

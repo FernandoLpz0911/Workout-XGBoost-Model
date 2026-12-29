@@ -25,7 +25,7 @@ void main() async {
   runApp(const WorkoutApp());
 }
 
-/// Root [MaterialApp] — provides [LogViewModel], [RestTimer], and
+/// Root [MaterialApp]: provides [LogViewModel], [RestTimer], and
 /// [ThemeController] to the entire widget tree, and applies whichever
 /// [AppTheme] the user has picked in Settings.
 class WorkoutApp extends StatelessWidget {
@@ -231,7 +231,7 @@ class _TimerAction extends StatelessWidget {
   }
 }
 
-/// Bottom sheet with the full rest timer UI — duration steppers, Start/Stop
+/// Bottom sheet with the full rest timer UI: duration steppers, Start/Stop
 /// buttons, and Vibrate/Sound/Auto-Start toggles.
 class _TimerSheet extends StatelessWidget {
   const _TimerSheet();

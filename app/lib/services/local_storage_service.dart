@@ -94,7 +94,7 @@ class LocalStorageService {
     await _migrateIfNeeded();
     final db = await _database;
     // rowid tiebreaker: date_iso alone ties for every set imported from a
-    // FitNotes CSV, which only has day-level dates — without a deterministic
+    // FitNotes CSV, which only has day-level dates. Without a deterministic
     // tiebreaker, same-day sets come back in whatever order SQLite's query
     // planner happens to pick rather than the order they were inserted in.
     final rows = await db.query('sets', orderBy: 'date_iso ASC, rowid ASC');
@@ -104,13 +104,13 @@ class LocalStorageService {
   /// Inserts new sets, silently skipping any duplicates.
   ///
   /// [fingerprintFor] is intentionally day-level so re-importing the same
-  /// FitNotes CSV is idempotent even without a real timestamp — but that
+  /// FitNotes CSV is idempotent even without a real timestamp, but that
   /// means two genuinely separate sets that happen to share the same day,
   /// exercise, weight, and reps (an ordinary set of straight sets, e.g.
   /// three sets of 135 lbs × 8) would collide on that same fingerprint.
   /// Sets are inserted in list order, so a repeat occurrence within this
   /// batch gets a disambiguating suffix appended to its fingerprint instead
-  /// of silently overwriting the earlier one — while the first occurrence
+  /// of silently overwriting the earlier one, while the first occurrence
   /// of any signature keeps the exact same fingerprint as before, so
   /// already-imported history is unaffected.
   Future<void> appendSets(List<WorkoutSet> newSets) async {
@@ -187,7 +187,7 @@ class LocalStorageService {
   /// Parses a FitNotes CSV and inserts only rows not already in the database.
   /// Returns the number of new sets added.
   ///
-  /// FitNotes' Date column is day-level only — every row logged on the same
+  /// FitNotes' Date column is day-level only: every row logged on the same
   /// day parses to the exact same midnight [DateTime]. Left alone, that
   /// makes the sets' relative order within a day undefined: SQL's
   /// `ORDER BY date_iso` has no tiebreaker, and in-memory `.sort()` calls
@@ -195,7 +195,7 @@ class LocalStorageService {
   /// same-day sets (and the exercises within them) can come back shuffled.
   /// CSV rows are otherwise in the order they were actually performed, so a
   /// per-day counter stamps each same-day row with an increasing
-  /// millisecond offset — enough to make every set's timestamp unique and
+  /// millisecond offset: enough to make every set's timestamp unique and
   /// its relative order well-defined, without perturbing which calendar day
   /// it's grouped under.
   Future<int> importFromCsvText(String csvText) async {
@@ -357,10 +357,10 @@ class LocalStorageService {
   /// are idempotent even when the original timestamp is unavailable.
   ///
   /// [occurrence] disambiguates multiple sets that would otherwise produce
-  /// an identical fingerprint (same day, exercise, weight, reps, etc — e.g.
+  /// an identical fingerprint (same day, exercise, weight, reps, etc; e.g.
   /// a plain set of straight sets). 0 (the default) reproduces the original
-  /// fingerprint exactly, so single-occurrence sets — the overwhelming
-  /// majority — are unaffected; only the 2nd+ occurrence gets a suffix.
+  /// fingerprint exactly, so single-occurrence sets, the overwhelming
+  /// majority, are unaffected; only the 2nd+ occurrence gets a suffix.
   static String fingerprintFor(WorkoutSet s, {int occurrence = 0}) {
     final d = s.date;
     final day =

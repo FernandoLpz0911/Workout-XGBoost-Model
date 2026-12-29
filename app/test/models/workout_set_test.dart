@@ -3,7 +3,7 @@ import 'package:repiq/models/weight_unit.dart';
 import 'package:repiq/models/workout_set.dart';
 
 void main() {
-  group('WorkoutSet — toJson / fromJson round-trip', () {
+  group('WorkoutSet: toJson / fromJson round-trip', () {
     test('strength set preserves all fields', () {
       final original = WorkoutSet(
         date: DateTime(2026, 1, 15, 10, 30, 0),
@@ -98,7 +98,7 @@ void main() {
     });
   });
 
-  group('WorkoutSet — toCsvRow', () {
+  group('WorkoutSet: toCsvRow', () {
     test('strength set produces correct FitNotes-compatible columns', () {
       final set = WorkoutSet(
         date: DateTime(2026, 3, 5),
@@ -156,7 +156,7 @@ void main() {
     });
   });
 
-  group('WorkoutSet — displayText', () {
+  group('WorkoutSet: displayText', () {
     test('strength set shows weight × reps', () {
       final set = WorkoutSet(
         date: DateTime.now(),
@@ -202,7 +202,7 @@ void main() {
     });
   });
 
-  group('WorkoutSet — displayTextIn', () {
+  group('WorkoutSet: displayTextIn', () {
     test('strength set shows weight in lbs when unit is lbs', () {
       final set = WorkoutSet(
         date: DateTime.now(),
@@ -259,7 +259,7 @@ void main() {
     });
   });
 
-  group('WorkoutSet — fmtDateStatic', () {
+  group('WorkoutSet: fmtDateStatic', () {
     test('pads month and day with leading zeros', () {
       expect(WorkoutSet.fmtDateStatic(DateTime(2026, 3, 5)), '2026-03-05');
     });

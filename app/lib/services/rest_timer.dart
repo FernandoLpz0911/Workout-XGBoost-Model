@@ -13,7 +13,7 @@ import 'package:vibration/vibration.dart';
 /// toggled directly via setters and survive the widget lifecycle via
 /// [ChangeNotifier].
 ///
-/// The alert sound is synthesized at startup — no audio asset file is needed.
+/// The alert sound is synthesized at startup, so no audio asset file is needed.
 class RestTimer extends ChangeNotifier {
   /// Total duration of one rest interval in seconds.
   int totalSeconds = 120;
@@ -34,7 +34,7 @@ class RestTimer extends ChangeNotifier {
     _loadSettings();
   }
 
-  /// In-memory WAV bytes built once at construction — avoids bundling an asset.
+  /// In-memory WAV bytes built once at construction; avoids bundling an asset.
   late final Uint8List _beepWav = _buildBeepWav();
 
   bool get isRunning => _timer?.isActive ?? false;
@@ -132,7 +132,7 @@ class RestTimer extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Adds [delta] seconds to [totalSeconds], clamped to 15–600 s.
+  /// Adds [delta] seconds to [totalSeconds], clamped to 15-600 s.
   /// Also adjusts [remaining] if the timer is currently running.
   void adjustSeconds(int delta) {
     totalSeconds = (totalSeconds + delta).clamp(15, 600);
@@ -171,13 +171,13 @@ class RestTimer extends ChangeNotifier {
   }
 }
 
-/// Synthesizes a triple-beep WAV entirely in memory — no asset file needed.
+/// Synthesizes a triple-beep WAV entirely in memory, so no asset file needed.
 ///
 /// Three 150 ms beeps at A5 (880 Hz) separated by 100 ms silence, with a
 /// 10 ms fade-in/out envelope on each beep to prevent audio clicks.
 Uint8List _buildBeepWav() {
   const sampleRate = 44100;
-  const hz = 880.0; // A5 — classic timer tone
+  const hz = 880.0; // A5: classic timer tone
   const amplitude = 0.65;
   const beepMs = 150;
   const silenceMs = 100;

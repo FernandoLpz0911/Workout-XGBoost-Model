@@ -1,4 +1,4 @@
-"""Tests for pipeline.py — pure computation, no external dependencies."""
+"""Tests for pipeline.py: pure computation, no external dependencies."""
 
 import io
 
@@ -14,9 +14,8 @@ from pipeline import (
     run_pipeline,
 )
 
-# ── Helpers ──────────────────────────────────────────────────────────────────
 
-
+# Helpers
 def _csv(*rows: str) -> io.BytesIO:
     """Build an in-memory CSV file with a FitNotes-compatible header."""
     header = "Date,Exercise,Category,Weight,Reps,Comment"
@@ -53,9 +52,7 @@ _SQUAT_FILLER = [
 ]
 
 
-# ── calculate_hybrid_1rm ────────────────────────────────────────────────────
-
-
+# calculate_hybrid_1rm
 class TestCalculateHybrid1RM:
     def test_zero_reps_returns_zero(self):
         assert calculate_hybrid_1rm(100, 0) == 0
@@ -89,9 +86,7 @@ class TestCalculateHybrid1RM:
         assert calculate_hybrid_1rm(100, 7) == pytest.approx(epley, abs=0.01)
 
 
-# ── _tag_comment ─────────────────────────────────────────────────────────────
-
-
+# tag_comment
 class TestTagComment:
     def test_empty_string_returns_zeros(self):
         assert _tag_comment("") == (0, 0, False, False)
@@ -124,9 +119,7 @@ class TestTagComment:
         assert _tag_comment("felt great today") == (0, 0, False, False)
 
 
-# ── run_pipeline ─────────────────────────────────────────────────────────────
-
-
+# run_pipeline
 class TestRunPipeline:
     def test_returns_three_values(self):
         model, feature_cols, summary = run_pipeline(_csv(*BENCH_ROWS, *SQUAT_ROWS))
@@ -176,7 +169,7 @@ class TestRunPipeline:
         assert first["Max_Weight"] == pytest.approx(100.0, abs=0.01)
 
     def test_weight_based_warmups_excluded(self):
-        # 45 lbs < 60 % of 135 lbs — should be filtered out
+        # 45 lbs < 60 % of 135 lbs; should be filtered out
         f = _csv(
             *_SQUAT_FILLER,
             "2026-01-01,Bench Press,Chest,45,15,",

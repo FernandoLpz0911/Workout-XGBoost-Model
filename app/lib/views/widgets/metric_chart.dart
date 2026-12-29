@@ -21,7 +21,7 @@ class _SessionAgg {
   _SessionAgg(this.date);
 }
 
-/// Builds a per-session [ChartPoint] series for one strength exercise —
+/// Builds a per-session [ChartPoint] series for one strength exercise,
 /// estimated 1RM, max weight, or total volume, whichever [metric] names.
 List<ChartPoint> computeExerciseSeries(
   List<WorkoutSet> history,
