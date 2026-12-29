@@ -42,3 +42,6 @@ htmlcov/
 .DS_Store
 *.swp
 .history
+
+# Local tooling
+.claude/skills/

@@ -13,6 +13,7 @@ No cloud credentials or authentication tokens are required.
 
 import io
 import os
+import re
 import shutil
 import threading
 from typing import Optional
@@ -59,6 +60,10 @@ _model_cache: dict[str, tuple] = {}
 # Prevents overlapping retrains that would corrupt on-disk model files.
 _training_lock = threading.Lock()
 _training_in_progress: set[str] = set()
+
+
+# User IDs become directory names, so anything that could leave _MODEL_DIR is refused.
+_UID_RE = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_.@-]{0,127}")
 
 
 def _model_dir(uid: str) -> str:
@@ -140,9 +145,14 @@ def get_uid(x_user_id: Optional[str] = Header(None)) -> str:
     """FastAPI dependency — extract the user ID from the X-User-ID header.
 
     Raises 401 if the header is absent; all routes require a user identity.
+    Raises 400 if it is not safe to use as a directory name.
     """
     if not x_user_id:
         raise HTTPException(401, "Missing X-User-ID header.")
+    if not _UID_RE.fullmatch(x_user_id):
+        raise HTTPException(
+            400, "X-User-ID may only use letters, digits, and . _ @ - and cannot start with a dot."
+        )
     return x_user_id
 
 

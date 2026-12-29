@@ -13,6 +13,7 @@ import joblib
 import pandas as pd
 import pytest
 import starlette.datastructures
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 import api
@@ -95,6 +96,21 @@ class TestAuthDependency:
 
     def test_header_present_returns_uid(self):
         assert get_uid("alice") == "alice"
+
+    @pytest.mark.parametrize("uid", ["..", "../../etc", "/etc", "a/b", "a\\b", ".", "a" * 129])
+    def test_ids_that_could_leave_the_model_folder_are_refused(self, uid):
+        with pytest.raises(HTTPException) as exc_info:
+            get_uid(uid)
+        assert exc_info.value.status_code == 400
+
+    def test_delete_cannot_reach_outside_the_model_folder(self, tmp_path):
+        outside = tmp_path / "outside"
+        outside.mkdir()
+        with patch.object(api, "_MODEL_DIR", str(tmp_path / "models")):
+            with patch.dict(app.dependency_overrides, clear=True):
+                response = client.delete("/delete-user-data", headers={"X-User-ID": "../outside"})
+        assert response.status_code == 400
+        assert outside.exists()
 
 
 class TestTrainEndpoint:
