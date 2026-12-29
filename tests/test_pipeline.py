@@ -277,3 +277,24 @@ class TestRunPipeline:
         assert isinstance(STRENGTH_CATEGORIES, set)
         assert "Chest" in STRENGTH_CATEGORIES
         assert "Cardio" not in STRENGTH_CATEGORIES
+
+
+@pytest.mark.parametrize(
+    ("comment", "expected"),
+    [
+        ("not tired today", (0, 0)),
+        ("nothing felt wrong", (0, 0)),
+        ("not tired, but form is off", (1, 0)),
+        ("not bad, tired", (0, 1)),
+        ("tired, no rest day this week", (0, 1)),
+        ("no luck, couldn't finish", (1, 0)),
+    ],
+)
+def test_negated_notes_are_not_problems(comment, expected):
+    assert _tag_comment(comment)[:2] == expected
+
+
+def test_a_csv_without_notes_still_trains():
+    rows = "".join(f"2026-01-{d:02d},Squat,Legs,{100 + d},8\n" for d in range(1, 13))
+    X, _, _ = build_features(io.StringIO("Date,Exercise,Category,Weight,Reps\n" + rows))
+    assert len(X) == 12

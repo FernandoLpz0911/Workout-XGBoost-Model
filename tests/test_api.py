@@ -25,6 +25,7 @@ from api import (
     _release_training_slot,
     _run_train,
     _save_user_model,
+    _training_errors,
     _training_in_progress,
     app,
     get_uid,
@@ -56,6 +57,7 @@ def _make_model_assets():
     ]
     summary = pd.DataFrame(
         {
+            "Date": [pd.Timestamp("2026-01-05")],
             "Exercise": ["Bench Press"],
             "Category": ["Chest"],
             "Session_Max_1RM": [145.0],
@@ -81,9 +83,11 @@ def clear_state():
     """Reset in-process cache and training set between tests."""
     _model_cache.clear()
     _training_in_progress.clear()
+    _training_errors.clear()
     yield
     _model_cache.clear()
     _training_in_progress.clear()
+    _training_errors.clear()
 
 
 class TestAuthDependency:
@@ -242,14 +246,22 @@ class TestRecommendEndpoint:
         valid = {"STRENGTH", "FORM", "DELOAD", "ML OVERRIDE"}
         assert any(v in body["status"] for v in valid)
 
-    def test_unknown_mode_falls_back_to_hypertrophy(self):
-        _inject_model(UID, _make_model_assets())
-        body = client.post(
+    def test_unknown_mode_is_refused(self):
+        response = client.post(
             "/recommend",
             json={"exercise": "Bench Press", "category": "Chest", "mode": "invalid"},
-        ).json()
-        valid = {"HYPERTROPHY", "FORM", "DELOAD", "ML OVERRIDE"}
-        assert any(v in body["status"] for v in valid)
+        )
+        assert response.status_code == 422
+
+    def test_model_sees_the_rest_since_the_last_session(self):
+        model, feature_cols, summary = _make_model_assets()
+        summary["Date"] = pd.Timestamp.now().normalize() - pd.Timedelta(days=30)
+        _inject_model(UID, (model, feature_cols, summary))
+        client.post("/recommend", json={"exercise": "Bench Press", "category": "Chest"})
+        row = model.predict.call_args.args[0].iloc[0]
+        assert row["Days_Since_Last"] == 30
+        assert row["Previous_1RM"] == 145.0
+        assert row["Exercise_Bench Press"] == 1.0
 
 
 class TestModelCache:
@@ -362,6 +374,44 @@ class TestRunTrainDirect:
         assert "uid_tf" not in _training_in_progress
 
 
+class TestTrainingStatus:
+    def _status(self):
+        return client.get("/train/status").json()
+
+    def _upload(self, content):
+        client.post("/train", files={"file": ("d.csv", content, "text/csv")})
+
+    def test_none_before_training(self):
+        assert self._status() == {"state": "none", "error": None}
+
+    def test_training_while_the_job_runs(self):
+        _training_in_progress.add(UID)
+        assert self._status()["state"] == "training"
+
+    def test_ready_when_there_is_a_model(self):
+        _inject_model(UID, _make_model_assets())
+        assert self._status()["state"] == "ready"
+
+    def test_failed_says_what_is_wrong_with_the_file(self):
+        self._upload(b"Date,Exercise\n2026-01-01,Squat")
+        status = self._status()
+        assert status["state"] == "failed"
+        assert "missing required columns: Category, Reps, Weight" in status["error"]
+
+    def test_failed_hides_internal_errors(self):
+        self._upload(b"")
+        assert self._status()["error"] == "The CSV could not be read as a FitNotes export."
+
+    def test_a_later_success_clears_the_error(self):
+        _training_errors[UID] = "old"
+        with (
+            patch("api.run_pipeline", return_value=_make_model_assets()),
+            patch("api._save_user_model"),
+        ):
+            _run_train(UID, b"")
+        assert UID not in _training_errors
+
+
 class TestDeleteUserDataEndpoint:
     def test_returns_200(self):
         response = client.delete("/delete-user-data")
@@ -416,6 +466,7 @@ def _make_custom_assets(
     if summary_rows is None:
         summary_rows = pd.DataFrame(
             {
+                "Date": [pd.Timestamp("2026-01-05")],
                 "Exercise": ["Bench Press"],
                 "Category": ["Chest"],
                 "Session_Max_1RM": [145.0],
@@ -434,6 +485,7 @@ def _make_custom_assets(
 def _plateau_rows():
     return pd.DataFrame(
         {
+            "Date": [pd.Timestamp("2026-01-05")] * 4,
             "Exercise": ["Bench Press"] * 4,
             "Category": ["Chest"] * 4,
             "Session_Max_1RM": [145.0, 145.0, 145.5, 145.0],
@@ -553,6 +605,7 @@ class TestRecommendLogic:
     def test_declining_momentum_insight(self):
         rows = pd.DataFrame(
             {
+                "Date": [pd.Timestamp("2026-01-05")] * 3,
                 "Exercise": ["Bench Press"] * 3,
                 "Category": ["Chest"] * 3,
                 "Session_Max_1RM": [150.0, 145.0, 140.0],
@@ -571,6 +624,7 @@ class TestRecommendLogic:
     def test_rising_momentum_insight(self):
         rows = pd.DataFrame(
             {
+                "Date": [pd.Timestamp("2026-01-05")] * 3,
                 "Exercise": ["Bench Press"] * 3,
                 "Category": ["Chest"] * 3,
                 "Session_Max_1RM": [140.0, 148.0, 156.0],
@@ -589,6 +643,7 @@ class TestRecommendLogic:
     def test_two_session_momentum_does_not_crash(self):
         rows = pd.DataFrame(
             {
+                "Date": [pd.Timestamp("2026-01-05")] * 2,
                 "Exercise": ["Bench Press"] * 2,
                 "Category": ["Chest"] * 2,
                 "Session_Max_1RM": [140.0, 145.0],

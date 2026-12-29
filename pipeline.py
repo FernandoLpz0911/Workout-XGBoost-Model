@@ -67,6 +67,23 @@ STRENGTH_CATEGORIES = {
 }
 
 
+# "not tired today" is not a report of being tired, but "not bad, tired" is.
+_NEGATION_RE = re.compile(r"\b(?:not|no|nothing|wasn't|didn't|without)\s[^,.;]*$", re.IGNORECASE)
+_NEGATION_REACH = 20  # characters before the keyword
+
+
+def _reports(pattern: re.Pattern, comment: str) -> bool:
+    """True if the comment has a keyword that is not negated just before it."""
+    for match in pattern.finditer(comment):
+        if match[0].lower().startswith(("couldn't", "can't")):
+            return True
+        if not _NEGATION_RE.search(
+            comment[max(0, match.start() - _NEGATION_REACH) : match.start()]
+        ):
+            return True
+    return False
+
+
 def _tag_comment(comment) -> tuple:
     """Classify a free-text set note into four binary flags.
 
@@ -77,8 +94,8 @@ def _tag_comment(comment) -> tuple:
     if pd.isna(comment) or not str(comment).strip():
         return 0, 0, False, False
     return (
-        int(bool(_FORM_ISSUE_RE.search(comment))),
-        int(bool(_FATIGUE_RE.search(comment))),
+        int(_reports(_FORM_ISSUE_RE, comment)),
+        int(_reports(_FATIGUE_RE, comment)),
         bool(_DROP_SET_RE.search(comment)),
         bool(_WARMUP_RE.search(comment)),
     )
@@ -143,6 +160,8 @@ def build_features(uploaded_file) -> tuple:
             "Log at least 10 sets across multiple sessions before retraining."
         )
 
+    if "Comment" not in df:
+        df["Comment"] = None
     comment_tags = df["Comment"].apply(_tag_comment)
     df[["Form_Issue", "Fatigue_Flag", "Is_Drop_Set", "Is_Warmup"]] = pd.DataFrame(
         comment_tags.tolist(), index=df.index

@@ -57,6 +57,8 @@ curl -X POST http://localhost:8080/recommend \
   -d '{"exercise": "Bench Press", "category": "Chest", "mode": "hypertrophy"}'
 ```
 
+Training runs in the background. `GET /train/status` says when it is done, or what was wrong with the file.
+
 `X-User-ID` is any name you pick, using letters, digits and `.` `_` `@` `-`. `mode` is `hypertrophy` or
 `strength`. All endpoints are listed at `http://localhost:8080/docs`.
 
@@ -87,7 +89,8 @@ CI also checks formatting and lint, and runs the Flutter tests with a minimum of
 
 ## Layout
 
-- `api.py`: Endpoints and the suggestion rules
+- `api.py`: Endpoints
+- `rules.py`: The suggestion rules
 - `pipeline.py`: CSV parsing, features and training
 - `evaluate.py`: Compares the model with simple rules on held-out sessions
 - `app/`: Flutter app
