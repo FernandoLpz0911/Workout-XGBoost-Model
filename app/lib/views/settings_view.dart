@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:provider/provider.dart';
@@ -51,7 +52,9 @@ class SettingsView extends StatelessWidget {
                     ),
                     Text(
                       '${vm.historyByDate.length} workout day${vm.historyByDate.length == 1 ? '' : 's'}',
-                      style: const TextStyle(color: Colors.grey),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
                     ),
                   ],
                 ),
@@ -89,6 +92,27 @@ class SettingsView extends StatelessWidget {
                     context.read<UnitsController>().setUnit(s.first),
               ),
             ),
+            AppListRow(
+              icon: Icons.exposure_plus_1,
+              iconColor: cs.secondary,
+              title: 'Weight Step',
+              subtitle: 'The smallest change your gym allows',
+              trailing: DropdownButton<double>(
+                value: unitsController.step,
+                items: [
+                  for (final step
+                      in UnitsController.stepChoices[unitsController.unit]!)
+                    DropdownMenuItem(
+                      value: step,
+                      child: Text(
+                        '${unitsController.format(unitsController.toLbs(step))} '
+                        '${unitsController.label}',
+                      ),
+                    ),
+                ],
+                onChanged: (v) => context.read<UnitsController>().setStep(v!),
+              ),
+            ),
           ],
         ),
 
@@ -113,29 +137,39 @@ class SettingsView extends StatelessWidget {
               subtitle:
                   'Merge an existing FitNotes export into your local history',
               loading: vm.isImporting,
-              onTap: () => _importCsv(context, vm),
+              onTap: () => _import(vm, vm.importCsvText, 'csv'),
             ),
             AppListRow(
               icon: Icons.download_rounded,
               iconColor: cs.secondary,
               title: 'Export Workout CSV',
-              subtitle: 'Save your full history as a CSV for later analysis',
-              loading: vm.isExporting,
+              subtitle: 'Your sets, for a spreadsheet or FitNotes',
               enabled: vm.localSetCount > 0,
-              onTap: () => _exportCsv(context, vm),
+              onTap: () => _export(vm, vm.exportCsv, 'csv'),
+            ),
+            AppListRow(
+              icon: Icons.save_outlined,
+              iconColor: cs.secondary,
+              title: 'Save Full Backup',
+              subtitle: 'Sets, body readings, day notes and exercise settings',
+              onTap: () => _export(vm, vm.exportBackup, 'json'),
+            ),
+            AppListRow(
+              icon: Icons.settings_backup_restore,
+              iconColor: cs.secondary,
+              title: 'Restore Backup',
+              subtitle: 'Adds what is missing and replaces nothing',
+              loading: vm.isImporting,
+              onTap: () => _import(vm, vm.restoreBackup, 'json'),
             ),
           ],
         ),
 
-        if (vm.lastActionMessage != null) ...[
+        if (vm.lastAction != null) ...[
           const SizedBox(height: 16),
           Builder(
             builder: (context) {
-              final msg = vm.lastActionMessage!;
-              final isError =
-                  msg.contains('fail') ||
-                  msg.contains('Error') ||
-                  msg.contains('required');
+              final (text: msg, failed: isError) = vm.lastAction!;
               final errorColor = Theme.of(context).colorScheme.error;
               return Container(
                 padding: const EdgeInsets.all(14),
@@ -155,13 +189,10 @@ class SettingsView extends StatelessWidget {
                     ),
                     const SizedBox(width: 12),
                     Expanded(child: Text(msg)),
-                    GestureDetector(
-                      onTap: () => vm.dismissLastActionMessage(),
-                      child: const Icon(
-                        Icons.close,
-                        size: 16,
-                        color: Colors.grey,
-                      ),
+                    IconButton(
+                      onPressed: vm.dismissLastAction,
+                      tooltip: 'Dismiss',
+                      icon: const Icon(Icons.close, size: 20),
                     ),
                   ],
                 ),
@@ -206,28 +237,35 @@ class SettingsView extends StatelessWidget {
     );
   }
 
-  Future<void> _importCsv(BuildContext context, LogViewModel vm) async {
+  Future<void> _import(
+    LogViewModel vm,
+    Future<void> Function(String text) read,
+    String extension,
+  ) async {
     try {
-      final result = await FilePicker.pickFiles(
+      final picked = await FilePicker.pickFiles(
         type: FileType.custom,
-        allowedExtensions: ['csv'],
+        allowedExtensions: [extension],
         withData: true,
       );
-      if (result == null || result.files.first.bytes == null) return;
-      final csvText = utf8.decode(result.files.first.bytes!);
-      await vm.importCsvText(csvText);
+      final bytes = picked?.files.first.bytes;
+      if (bytes != null) await read(utf8.decode(bytes));
     } catch (e) {
-      vm.reportImportFailure('Import failed: $e');
+      debugPrint('Could not open the file: $e');
+      vm.reportFailure('That file could not be opened.');
     }
   }
 
-  Future<void> _exportCsv(BuildContext context, LogViewModel vm) async {
-    final bytes = await vm.exportCsvBytes();
-    if (bytes == null) return;
+  Future<void> _export(
+    LogViewModel vm,
+    Future<Uint8List> Function() write,
+    String extension,
+  ) async {
     try {
-      await ShareService.shareCsvExport(bytes);
+      await ShareService.shareFile(await write(), extension);
     } catch (e) {
-      vm.reportImportFailure('Export failed: $e');
+      debugPrint('Export failed: $e');
+      vm.reportFailure('The file could not be made.');
     }
   }
 

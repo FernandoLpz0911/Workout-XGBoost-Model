@@ -100,7 +100,12 @@ class _OnboardingViewState extends State<OnboardingView> {
               alignment: Alignment.centerRight,
               child: TextButton(
                 onPressed: _finish,
-                child: const Text('Skip', style: TextStyle(color: Colors.grey)),
+                child: Text(
+                  'Skip',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
               ),
             ),
             Expanded(
@@ -188,9 +193,9 @@ class _OnboardingPage extends StatelessWidget {
           const SizedBox(height: 16),
           Text(
             body,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 15,
-              color: Colors.grey,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
               height: 1.6,
             ),
             textAlign: TextAlign.center,

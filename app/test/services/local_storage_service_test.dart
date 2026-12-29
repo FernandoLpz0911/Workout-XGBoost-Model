@@ -191,6 +191,18 @@ void main() {
 2026-01-15,Squat,Legs,200.0,lbs,5,,,,
 ''';
 
+  test('counts the CSV rows that could not be read', () async {
+    final result = await storage.importFromCsvText(
+      'Date,Exercise,Category,Weight,Weight Unit,Reps\n'
+      '2026-01-01,Squat,Legs,100,lbs,5\n'
+      'not a date,Squat,Legs,100,lbs,5\n'
+      '2026-01-01,Squat,Legs,heavy,lbs,5\n'
+      '2026-01-01,Squat,Legs,,,\n'
+      '\n',
+    );
+    expect(result, (added: 1, skipped: 3));
+  });
+
   group('importFromCsvText', () {
     const header =
         'Date,Exercise,Category,Weight,Weight Unit,Reps,Distance,'
@@ -223,12 +235,12 @@ void main() {
         ),
       ]);
       final csv = utf8.decode(await storage.exportAsCsvBytes());
-      expect(await storage.importFromCsvText(csv), 0);
+      expect((await storage.importFromCsvText(csv)).added, 0);
       expect(await storage.count(), 2);
     });
 
     test('an unclosed quote does not swallow the next rows', () async {
-      final added = await storage.importFromCsvText(
+      final (added: added, skipped: _) = await storage.importFromCsvText(
         '$header\n'
         '2026-01-15,Squat,Legs,200.0,lbs,5,,,,"heavy\n'
         '2026-01-16,Squat,Legs,205.0,lbs,5,,,,used a 10" box\n',
@@ -241,14 +253,18 @@ void main() {
     });
 
     test('imports new rows and returns the count', () async {
-      final count = await storage.importFromCsvText(validCsv);
+      final (added: count, skipped: _) = await storage.importFromCsvText(
+        validCsv,
+      );
       expect(count, 2);
       expect(await storage.count(), 2);
     });
 
     test('does not import duplicate rows', () async {
       await storage.importFromCsvText(validCsv);
-      final count = await storage.importFromCsvText(validCsv);
+      final (added: count, skipped: _) = await storage.importFromCsvText(
+        validCsv,
+      );
       expect(count, 0);
       expect(await storage.count(), 2);
     });
@@ -264,7 +280,9 @@ void main() {
 2026-01-16,Squat,Legs,200.0,lbs,5,,,,
 ''';
       await storage.importFromCsvText(firstBatch);
-      final count = await storage.importFromCsvText(secondBatch);
+      final (added: count, skipped: _) = await storage.importFromCsvText(
+        secondBatch,
+      );
       expect(count, 1);
       expect(await storage.count(), 2);
     });
@@ -281,7 +299,7 @@ void main() {
 2026-01-15,Bench Press,Chest,135.0,lbs,8,,,,
 2026-01-15,Bench Press,Chest,135.0,lbs,8,,,,
 ''';
-      final count = await storage.importFromCsvText(csv);
+      final (added: count, skipped: _) = await storage.importFromCsvText(csv);
       expect(count, 3);
       expect(await storage.count(), 3);
     });
@@ -295,7 +313,8 @@ void main() {
 2026-01-15,Bench Press,Chest,135.0,lbs,8,,,,
 ''';
       await storage.importFromCsvText(csv);
-      final secondImportCount = await storage.importFromCsvText(csv);
+      final (added: secondImportCount, skipped: _) = await storage
+          .importFromCsvText(csv);
       expect(secondImportCount, 0);
       expect(await storage.count(), 3);
     });
@@ -326,7 +345,7 @@ void main() {
     test('returns 0 for a header-only CSV', () async {
       const headerOnly =
           'Date,Exercise,Category,Weight,Weight Unit,Reps,Distance,Distance Unit,Time,Comment\n';
-      expect(await storage.importFromCsvText(headerOnly), 0);
+      expect((await storage.importFromCsvText(headerOnly)).added, 0);
     });
 
     test(
@@ -336,7 +355,7 @@ void main() {
             '''Date,Exercise,Category,Weight,Weight Unit,Reps,Distance,Distance Unit,Time,Comment
 2026-01-15,Mystery,Core,0,lbs,0,,,,"no data"
 ''';
-        expect(await storage.importFromCsvText(emptyRow), 0);
+        expect((await storage.importFromCsvText(emptyRow)).added, 0);
       },
     );
 
@@ -373,7 +392,7 @@ void main() {
           '''Date,Exercise,Category,Weight,Weight Unit,Reps,Distance,Distance Unit,Time,Comment
 2026-03-01,General Running,Cardio,0,lbs,0,3.14,mi,0:28:00,
 ''';
-      final count = await storage.importFromCsvText(csv);
+      final (added: count, skipped: _) = await storage.importFromCsvText(csv);
       expect(count, 1);
       final loaded = await storage.loadAll();
       expect(loaded.first.distance, closeTo(3.14, 0.001));
@@ -385,7 +404,7 @@ void main() {
       final csv =
           'Date,Exercise,Category,Weight,Weight Unit,Reps,Distance,Distance Unit,Time,Comment\r\n'
           '2026-01-15,Squat,Legs,200.0,lbs,5,,,,\r\n';
-      final count = await storage.importFromCsvText(csv);
+      final (added: count, skipped: _) = await storage.importFromCsvText(csv);
       expect(count, 1);
     });
   });
@@ -434,7 +453,7 @@ void main() {
       final set = strengthSet();
       await storage.appendSets([set]);
       expect(await storage.count(), 1);
-      await storage.deleteSet(set);
+      await storage.deleteSets([set]);
       expect(await storage.count(), 0);
     });
 
@@ -442,14 +461,14 @@ void main() {
       final a = strengthSet(date: DateTime(2026, 1, 1));
       final b = strengthSet(date: DateTime(2026, 1, 2), weight: 140.0);
       await storage.appendSets([a, b]);
-      await storage.deleteSet(a);
+      await storage.deleteSets([a]);
       final remaining = await storage.loadAll();
       expect(remaining.length, 1);
       expect(remaining.first.weight, 140.0);
     });
 
     test('no-op when the set is not in the database', () async {
-      await storage.deleteSet(strengthSet());
+      await storage.deleteSets([strengthSet()]);
       expect(await storage.count(), 0);
     });
   });
@@ -472,11 +491,11 @@ void main() {
     });
 
     test('are deleted one at a time, and it is the right one', () async {
-      await storage.deleteSet(at(0));
+      await storage.deleteSets([at(0)]);
       expect(await minutes(), [5, 10]);
-      await storage.deleteSet(at(10));
+      await storage.deleteSets([at(10)]);
       expect(await minutes(), [5]);
-      await storage.deleteSet(at(5));
+      await storage.deleteSets([at(5)]);
       expect(await minutes(), isEmpty);
     });
 
@@ -498,15 +517,15 @@ void main() {
       await storage.addSet(lap);
       await storage.addSet(lap);
       expect(await storage.count(), 5);
-      await storage.deleteSet(lap);
-      await storage.deleteSet(lap);
+      await storage.deleteSets([lap]);
+      await storage.deleteSets([lap]);
       expect(await storage.count(), 3);
     });
 
     test('are not added again by importing the exported file', () async {
-      await storage.deleteSet(at(0));
+      await storage.deleteSets([at(0)]);
       final csv = utf8.decode(await storage.exportAsCsvBytes());
-      expect(await storage.importFromCsvText(csv), 0);
+      expect((await storage.importFromCsvText(csv)).added, 0);
       expect(await storage.count(), 2);
     });
   });

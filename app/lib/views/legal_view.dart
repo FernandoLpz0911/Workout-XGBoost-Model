@@ -25,7 +25,11 @@ class LegalView extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
         child: Text(
           body,
-          style: const TextStyle(color: Colors.grey, fontSize: 13, height: 1.7),
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            fontSize: 13,
+            height: 1.7,
+          ),
         ),
       ),
     );

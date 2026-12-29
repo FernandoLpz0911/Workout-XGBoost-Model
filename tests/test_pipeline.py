@@ -10,7 +10,6 @@ from pipeline import (
     STRENGTH_CATEGORIES,
     _tag_comment,
     build_features,
-    calculate_hybrid_1rm,
     run_pipeline,
 )
 
@@ -50,40 +49,6 @@ _SQUAT_FILLER = [
     "2025-11-01,Squat,Legs,147,5,",
     "2025-11-08,Squat,Legs,150,5,",
 ]
-
-
-# calculate_hybrid_1rm
-class TestCalculateHybrid1RM:
-    def test_zero_reps_returns_zero(self):
-        assert calculate_hybrid_1rm(100, 0) == 0
-
-    def test_one_rep_equals_weight(self):
-        assert calculate_hybrid_1rm(100, 1) == pytest.approx(100.0, abs=0.1)
-
-    def test_brzycki_for_six_reps(self):
-        expected = 100 / (1.0278 - 0.0278 * 6)
-        assert calculate_hybrid_1rm(100, 6) == pytest.approx(expected, abs=0.1)
-
-    def test_epley_for_seven_reps(self):
-        expected = 100 * (1 + 0.0333 * 7)
-        assert calculate_hybrid_1rm(100, 7) == pytest.approx(expected, abs=0.1)
-
-    def test_mayhew_for_twelve_reps(self):
-        expected = (100 * 100) / (52.2 + 41.9 * np.exp(-0.055 * 12))
-        assert calculate_hybrid_1rm(100, 12) == pytest.approx(expected, abs=0.1)
-
-    def test_scales_linearly_with_weight(self):
-        assert calculate_hybrid_1rm(200, 5) == pytest.approx(
-            calculate_hybrid_1rm(100, 5) * 2, abs=0.01
-        )
-
-    def test_boundary_6_uses_brzycki_not_epley(self):
-        brzycki = 100 / (1.0278 - 0.0278 * 6)
-        assert calculate_hybrid_1rm(100, 6) == pytest.approx(brzycki, abs=0.01)
-
-    def test_boundary_7_uses_epley_not_brzycki(self):
-        epley = 100 * (1 + 0.0333 * 7)
-        assert calculate_hybrid_1rm(100, 7) == pytest.approx(epley, abs=0.01)
 
 
 # tag_comment

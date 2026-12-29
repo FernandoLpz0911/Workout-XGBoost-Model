@@ -53,11 +53,13 @@ class DayDetailView extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   DayMetaBanner(dateKey: dateLabel),
-                  const Expanded(
+                  Expanded(
                     child: Center(
                       child: Text(
                         'Nothing logged on this day.',
-                        style: TextStyle(color: Colors.grey),
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
                       ),
                     ),
                   ),
@@ -78,7 +80,10 @@ class DayDetailView extends StatelessWidget {
               Text(
                 '${byExercise.length} exercise${byExercise.length == 1 ? '' : 's'}'
                 '  ·  ${sets.length} set${sets.length == 1 ? '' : 's'}',
-                style: const TextStyle(color: Colors.grey, fontSize: 13),
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  fontSize: 13,
+                ),
               ),
               const SizedBox(height: 12),
               ...byExercise.entries.map(

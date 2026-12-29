@@ -5,10 +5,8 @@ import 'package:repiq/models/workout_set.dart';
 import 'package:repiq/services/units_controller.dart';
 import 'package:repiq/utils/date_format.dart';
 import 'package:repiq/viewmodels/log_viewmodel.dart';
-import 'package:repiq/views/log_view.dart';
-import 'package:repiq/views/widgets/delete_set.dart';
 import 'package:repiq/views/widgets/metric_chart.dart';
-import 'package:repiq/views/widgets/note_indicator.dart';
+import 'package:repiq/views/widgets/set_row.dart';
 
 /// Single-exercise deep dive: every past set (grouped by day) alongside a
 /// progress chart, reached by tapping an exercise in the History tab.
@@ -51,9 +49,9 @@ class _ExerciseDetailViewState extends State<ExerciseDetailView> {
               Text(widget.exercise),
               Text(
                 widget.category,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
-                  color: Colors.grey,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                   fontWeight: FontWeight.normal,
                 ),
               ),
@@ -95,7 +93,7 @@ class _ExerciseDetailViewState extends State<ExerciseDetailView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
+              Wrap(
                 children: _metrics.map((m) {
                   final selected = m == _metric;
                   return Padding(
@@ -109,7 +107,7 @@ class _ExerciseDetailViewState extends State<ExerciseDetailView> {
                 }).toList(),
               ),
               const SizedBox(height: 12),
-              Row(
+              Wrap(
                 children: _ranges.entries.map((e) {
                   final selected = e.value == _daysBack;
                   return Padding(
@@ -154,13 +152,15 @@ class _GraphUnavailable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Center(
+    return Center(
       child: Padding(
         padding: EdgeInsets.all(32),
         child: Text(
           'Graphs are available for strength exercises.',
           textAlign: TextAlign.center,
-          style: TextStyle(color: Colors.grey),
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
       ),
     );
@@ -173,15 +173,16 @@ class _HistoryTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final unit = context.watch<UnitsController>().unit;
     return Consumer<LogViewModel>(
       builder: (context, vm, _) {
         final sets = vm.history.where((s) => s.exercise == exercise).toList();
         if (sets.isEmpty) {
-          return const Center(
+          return Center(
             child: Text(
               'No sets logged for this exercise yet.',
-              style: TextStyle(color: Colors.grey),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
           );
         }
@@ -214,67 +215,8 @@ class _HistoryTab extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    ...daySets.asMap().entries.map((entry) {
-                      final n = entry.key + 1;
-                      final s = entry.value;
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 3),
-                        child: Row(
-                          children: [
-                            SizedBox(
-                              width: 44,
-                              child: Text(
-                                '${s.category == 'Cardio' ? 'Lap' : 'Set'} $n',
-                                style: const TextStyle(
-                                  color: Colors.grey,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ),
-                            Text(
-                              s.displayTextIn(unit),
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            NoteIndicator(comment: s.comment),
-                            const Spacer(),
-                            IconButton(
-                              icon: const Icon(
-                                Icons.edit_outlined,
-                                size: 16,
-                                color: Colors.grey,
-                              ),
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(),
-                              visualDensity: VisualDensity.compact,
-                              tooltip: 'Edit',
-                              onPressed: () => showEditSetDialog(
-                                context,
-                                existingSet: s,
-                                onSave: (updated) => context
-                                    .read<LogViewModel>()
-                                    .updateHistorySet(s, updated),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            IconButton(
-                              icon: const Icon(
-                                Icons.delete_outline,
-                                size: 16,
-                                color: Colors.grey,
-                              ),
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(),
-                              visualDensity: VisualDensity.compact,
-                              tooltip: 'Delete',
-                              onPressed: () => deleteSetWithUndo(context, s),
-                            ),
-                          ],
-                        ),
-                      );
-                    }),
+                    for (final (i, s) in daySets.indexed)
+                      SetRow(number: i + 1, set: s),
                   ],
                 ),
               ),

@@ -35,11 +35,11 @@ class SectionHeader extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 8, left: 4),
       child: Text(
         title.toUpperCase(),
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 12,
           fontWeight: FontWeight.bold,
           letterSpacing: 1.2,
-          color: Colors.grey,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
         ),
       ),
     );
@@ -122,13 +122,19 @@ class AppListRow extends StatelessWidget {
           ? null
           : Text(
               subtitle!,
-              style: const TextStyle(color: Colors.grey, fontSize: 12),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontSize: 12,
+              ),
             ),
       trailing:
           trailing ??
           (onTap == null
               ? null
-              : const Icon(Icons.chevron_right, color: Colors.grey)),
+              : Icon(
+                  Icons.chevron_right,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                )),
       enabled: enabled && !loading,
       onTap: onTap == null || loading ? null : onTap,
     );

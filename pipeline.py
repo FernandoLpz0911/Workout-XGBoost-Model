@@ -6,38 +6,13 @@ import numpy as np
 import pandas as pd
 import xgboost as xgb
 
-
-def calculate_hybrid_1rm(weight: float, reps: int) -> float:
-    """Estimate 1RM using the formula that's most accurate for the rep range.
-
-    The relationship between reps-to-failure and 1RM is non-linear, so a
-    single formula performs poorly across all rep ranges. Three formulas
-    are blended by range:
-
-    - Brzycki  (1-6 reps): derived from powerlifting data; accurate for
-      heavy, low-rep work where percentage-of-1RM is high.
-    - Epley    (7-11 reps): general-purpose formula; good mid-range fit.
-    - Mayhew   (12+ reps): exponential decay prevents wild extrapolation
-      when reps approach muscular endurance territory.
-    """
-    if reps <= 0:
-        return 0
-    if reps <= 6:
-        # CAUTION: denominator (1.0278 - 0.0278 * reps) reaches zero at ~37 reps,
-        # but this branch only runs for reps 1-6 so division-by-zero is impossible.
-        return weight / (1.0278 - 0.0278 * reps)
-    if reps <= 11:
-        return weight * (1 + 0.0333 * reps)
-    # Mayhew: as reps -> ∞, the exponential term vanishes and the formula
-    # plateaus near (100 * weight) / 52.2, acting as a natural upper bound.
-    return (100 * weight) / (52.2 + 41.9 * np.exp(-0.055 * reps))
-
+from rules import one_rep_max
 
 # Compiled once at module level: these patterns run across every row in the
 # CSV, so avoiding re-compilation per row matters on large datasets.
 _FORM_ISSUE_RE = re.compile(
     r"did it wrong|wrong|unsure|too heavy|failed|couldn't"
-    r"|can't complete|sloppy|lost balance|form is\s*(off|weird|bad)"
+    r"|can't complete|sloppy|lost balance|form (?:is|was)\s*(off|weird|bad)"
     r"|feeling tricep|feeling arm|injury",
     re.IGNORECASE,
 )
@@ -49,10 +24,10 @@ _FATIGUE_RE = re.compile(
 _DROP_SET_RE = re.compile(r"drop\s*set|no rest", re.IGNORECASE)
 _WARMUP_RE = re.compile(r"warm[\s-]?up", re.IGNORECASE)
 
-# Only weight-and-reps categories produce valid 1RM estimates.
-# Cardio uses distance/duration; Passive logs recovery, both are excluded.
 KG_PER_LB = 0.45359237
 
+# Only weight-and-reps categories produce valid 1RM estimates.
+# Cardio uses distance/duration; Passive logs recovery, both are excluded.
 STRENGTH_CATEGORIES = {
     # FitNotes export names
     "Chest",
@@ -191,7 +166,7 @@ def build_features(uploaded_file) -> tuple:
         )
 
     working_sets["Estimated_1RM"] = working_sets.apply(
-        lambda row: calculate_hybrid_1rm(row["Weight"], int(row["Reps"])), axis=1
+        lambda row: one_rep_max(row["Weight"], int(row["Reps"])), axis=1
     )
 
     def _rep_consistency_ratio(rep_counts):
@@ -213,6 +188,25 @@ def build_features(uploaded_file) -> tuple:
         )
         .reset_index()
     )
+
+    # The suggestion rules work from the weight most sets were done at, so one heavy
+    # single on top of lighter sets does not become the weight to repeat.
+    counts = (
+        working_sets.groupby(["Date", "Exercise", "Category", "Weight"])["Reps"]
+        .agg(["count", "mean", "min"])
+        .reset_index()
+        .sort_values(["count", "Weight"])
+        .drop_duplicates(["Date", "Exercise", "Category"], keep="last")
+        .rename(
+            columns={
+                "Weight": "Work_Weight",
+                "count": "Work_Sets",
+                "mean": "Work_Avg_Reps",
+                "min": "Work_Min_Reps",
+            }
+        )
+    )
+    session_summary = session_summary.merge(counts, on=["Date", "Exercise", "Category"])
 
     session_summary["Volume_Load"] = (
         session_summary["Sets"] * session_summary["Avg_Reps"] * session_summary["Max_Weight"]
@@ -251,6 +245,10 @@ def build_features(uploaded_file) -> tuple:
     leaky_columns = [
         "Date",
         "Max_Weight",
+        "Work_Weight",
+        "Work_Sets",
+        "Work_Avg_Reps",
+        "Work_Min_Reps",
         "Session_Max_1RM",
         "Sets",
         "Avg_Reps",

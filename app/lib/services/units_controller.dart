@@ -6,13 +6,26 @@ import 'package:repiq/models/weight_unit.dart';
 /// to [WeightUnit.lbs] until a saved preference loads.
 class UnitsController extends ChangeNotifier {
   static const _prefsKey = 'weight_unit_v1';
+  static const _stepKeys = {
+    WeightUnit.lbs: 'weight_step_lbs_v1',
+    WeightUnit.kg: 'weight_step_kg_v1',
+  };
+
+  static const stepChoices = {
+    WeightUnit.lbs: [1.0, 2.5, 5.0],
+    WeightUnit.kg: [0.5, 1.0, 1.25, 2.5],
+  };
+
+  final _steps = {WeightUnit.lbs: 2.5, WeightUnit.kg: 1.25};
 
   WeightUnit _unit = WeightUnit.lbs;
   WeightUnit get unit => _unit;
   String get label => weightUnitLabel(_unit);
 
-  /// Round increment step for weight steppers, in the current display unit.
-  double get step => _unit == WeightUnit.kg ? 1.0 : 2.5;
+  /// The smallest weight change the user's gym allows, in the current unit.
+  /// Used by the + and - buttons and by the suggestions.
+  double get step => _steps[_unit]!;
+  double get stepLbs => toLbs(step);
 
   UnitsController() {
     _load();
@@ -21,11 +34,11 @@ class UnitsController extends ChangeNotifier {
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
     final saved = prefs.getString(_prefsKey);
-    final match = WeightUnit.values.where((v) => v.name == saved);
-    if (match.isNotEmpty) {
-      _unit = match.first;
-      notifyListeners();
-    }
+    _unit = WeightUnit.values.asNameMap()[saved] ?? _unit;
+    _stepKeys.forEach((unit, key) {
+      _steps[unit] = prefs.getDouble(key) ?? _steps[unit]!;
+    });
+    notifyListeners();
   }
 
   Future<void> setUnit(WeightUnit u) async {
@@ -36,6 +49,14 @@ class UnitsController extends ChangeNotifier {
     await prefs.setString(_prefsKey, u.name);
   }
 
+  Future<void> setStep(double step) async {
+    _steps[_unit] = step;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble(_stepKeys[_unit]!, step);
+  }
+
+  String format(double lbs) => formatWeight(lbs, _unit);
   double toDisplay(double lbs) => lbsToDisplay(lbs, _unit);
   double toLbs(double displayValue) => displayToLbs(displayValue, _unit);
 }

@@ -6,8 +6,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
 import 'package:repiq/models/body_measurement.dart';
-import 'package:repiq/models/weight_unit.dart';
 import 'package:repiq/models/workout_set.dart';
+import 'package:repiq/services/fitnotes_csv.dart';
 
 /// Persists all local workout data in a SQLite database.
 ///
@@ -170,9 +170,14 @@ class LocalStorageService {
     await db.transaction((txn) => _insert(txn, set));
   }
 
-  Future<void> deleteSet(WorkoutSet target) async {
+  /// Deletes all of [targets], or none if one of them fails.
+  Future<void> deleteSets(List<WorkoutSet> targets) async {
     final db = await _database;
-    await db.transaction((txn) => _delete(txn, target));
+    await db.transaction((txn) async {
+      for (final s in targets) {
+        await _delete(txn, s);
+      }
+    });
   }
 
   Future<void> updateSet(WorkoutSet old, WorkoutSet updated) async {
@@ -243,98 +248,17 @@ class LocalStorageService {
     }
   }
 
-  Future<Uint8List> exportAsCsvBytes() async {
-    final sets = await loadAll();
-    const header =
-        'Date,Exercise,Category,Weight,Weight Unit,Reps,Distance,Distance Unit,Time,Comment';
-    final rows = sets.map((s) => s.toCsvRow()).join('\n');
-    return const Utf8Encoder().convert('$header\n$rows\n');
-  }
-
-  /// Parses a FitNotes CSV and inserts only rows not already in the database.
-  /// Returns the number of new sets added.
-  ///
-  /// FitNotes' Date column is day-level only: every row logged on the same
-  /// day parses to the exact same midnight [DateTime]. Left alone, that
-  /// makes the sets' relative order within a day undefined: SQL's
-  /// `ORDER BY date_iso` has no tiebreaker, and in-memory `.sort()` calls
-  /// elsewhere in the app aren't guaranteed stable on ties either, so
-  /// same-day sets (and the exercises within them) can come back shuffled.
-  /// CSV rows are otherwise in the order they were actually performed, so a
-  /// per-day counter stamps each same-day row with an increasing
-  /// millisecond offset: enough to make every set's timestamp unique and
-  /// its relative order well-defined, without perturbing which calendar day
-  /// it's grouped under.
-  Future<int> importFromCsvText(String csvText) async {
-    final rows = _parseCsv(csvText.replaceAll('\r\n', '\n'));
-    if (rows.length < 2) return 0;
-
-    final newSets = <WorkoutSet>[];
-    final perDayOccurrence = <String, int>{};
-    for (final p in rows.skip(1)) {
-      try {
-        if (p.length < 6) continue;
-
-        final value = double.tryParse(p[3].trim()) ?? 0.0;
-        // FitNotes writes "kgs" for metric users. Sets are stored in lbs.
-        final weight = p[4].trim().toLowerCase().startsWith('kg')
-            ? displayToLbs(value, WeightUnit.kg)
-            : value;
-        final reps = int.tryParse(p[5].trim()) ?? 0;
-        final distance = p.length > 6 ? double.tryParse(p[6].trim()) : null;
-        final distanceUnit = (p.length > 7 && p[7].trim().isNotEmpty)
-            ? p[7].trim()
-            : null;
-        final duration = (p.length > 8 && p[8].trim().isNotEmpty)
-            ? p[8].trim()
-            : null;
-        final comment = p.length > 9 ? p[9].trim() : '';
-
-        final hasStrength = weight > 0 || reps > 0;
-        final hasCardio = distance != null && distance > 0;
-        final hasDuration = duration != null;
-        if (!hasStrength && !hasCardio && !hasDuration) continue;
-
-        final dateStr = p[0].trim();
-        var date = DateTime.parse(dateStr);
-        final isDateOnly =
-            date.hour == 0 &&
-            date.minute == 0 &&
-            date.second == 0 &&
-            date.millisecond == 0;
-        if (isDateOnly) {
-          final occurrence = perDayOccurrence.update(
-            dateStr,
-            (v) => v + 1,
-            ifAbsent: () => 0,
-          );
-          date = date.add(Duration(milliseconds: occurrence));
-        }
-
-        newSets.add(
-          WorkoutSet(
-            date: date,
-            exercise: p[1].trim(),
-            category: p[2].trim(),
-            weight: weight,
-            reps: reps,
-            distance: distance,
-            distanceUnit: distanceUnit,
-            duration: duration,
-            comment: comment,
-          ),
-        );
-      } catch (_) {
-        continue;
-      }
-    }
-    if (newSets.isEmpty) return 0;
-
+  /// Adds the sets of a FitNotes CSV that are not stored yet. [skipped] counts
+  /// the rows that could not be read.
+  Future<({int added, int skipped})> importFromCsvText(String text) async {
+    final (:sets, :skipped) = readFitNotesCsv(text);
     final before = await count();
-    await appendSets(newSets);
-    final after = await count();
-    return after - before;
+    if (sets.isNotEmpty) await appendSets(sets);
+    return (added: await count() - before, skipped: skipped);
   }
+
+  Future<Uint8List> exportAsCsvBytes() async =>
+      utf8.encode(writeFitNotesCsv(await loadAll()));
 
   Future<Map<String, String>> loadTrainingModes() async {
     final prefs = await SharedPreferences.getInstance();
@@ -464,50 +388,4 @@ class LocalStorageService {
     duration: row['duration'] as String?,
     comment: row['comment'] as String? ?? '',
   );
-
-  static final _rowStart = RegExp(r'\d{4}-\d{2}-\d{2}');
-
-  /// Splits the whole text at once, because a quoted note can contain a
-  /// line break. A line that starts with a date is always a new row, so one
-  /// unclosed quote cannot swallow the rest of the file.
-  static List<List<String>> _parseCsv(String text) {
-    final rows = <List<String>>[];
-    var row = <String>[];
-    final buf = StringBuffer();
-    var inQuotes = false;
-
-    void endField() {
-      row.add(buf.toString());
-      buf.clear();
-    }
-
-    for (var i = 0; i < text.length; i++) {
-      final c = text[i];
-      if (c == '"') {
-        if (inQuotes && i + 1 < text.length && text[i + 1] == '"') {
-          buf.write('"');
-          i++;
-        } else if (inQuotes || buf.isEmpty) {
-          inQuotes = !inQuotes;
-        } else {
-          buf.write(c);
-        }
-      } else if (c == ',' && !inQuotes) {
-        endField();
-      } else if (c == '\n' &&
-          (!inQuotes || text.startsWith(_rowStart, i + 1))) {
-        inQuotes = false;
-        endField();
-        rows.add(row);
-        row = [];
-      } else {
-        buf.write(c);
-      }
-    }
-    if (buf.isNotEmpty || row.isNotEmpty) {
-      endField();
-      rows.add(row);
-    }
-    return rows;
-  }
 }

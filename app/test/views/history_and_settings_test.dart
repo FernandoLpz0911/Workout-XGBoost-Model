@@ -8,7 +8,9 @@ import 'package:repiq/services/local_storage_service.dart';
 import 'package:repiq/services/units_controller.dart';
 import 'package:repiq/theme/app_theme.dart';
 import 'package:repiq/viewmodels/log_viewmodel.dart';
+import 'package:repiq/views/calendar_view.dart';
 import 'package:repiq/views/history_view.dart';
+import 'package:repiq/views/widgets/body_area.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -81,6 +83,48 @@ void main() {
     expect(await tester.runAsync(storage.count), 1);
   });
 
+  testWidgets('the calendar shows dots by body area and says what they mean', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    late LogViewModel vm;
+    await tester.runAsync(() async {
+      await storage.addSet(bench(now));
+      await storage.addSet(
+        WorkoutSet(
+          date: now,
+          exercise: 'Barbell Row',
+          category: 'Back',
+          weight: 95,
+          reps: 8,
+        ),
+      );
+      vm = await open();
+    });
+    addTearDown(vm.dispose);
+    tester.view.physicalSize = const Size(320, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: vm,
+        child: MaterialApp(
+          theme: AppThemes.of(AppThemeId.values.first).data,
+          home: const CalendarView(),
+        ),
+      ),
+    );
+    // Chest and back are both upper body, so the day has one dot.
+    expect(find.text('Upper body'), findsOneWidget);
+    expect(
+      tester
+          .widgetList<BodyAreaDots>(find.byType(BodyAreaDots))
+          .where((d) => d.categories.isNotEmpty),
+      hasLength(1),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   test('a restored set goes back to its place in the history', () async {
     final now = DateTime.now();
     for (var days = 1; days <= 3; days++) {
@@ -88,8 +132,8 @@ void main() {
     }
     final vm = await open();
     final before = List.of(vm.history);
-    vm.deleteHistorySet(before[1]);
-    vm.restoreHistorySet(before[1]);
+    await vm.deleteSet(before[1]);
+    await vm.restoreSet(before[1]);
     expect(vm.history, before);
     expect(await storage.count(), 3);
     vm.dispose();

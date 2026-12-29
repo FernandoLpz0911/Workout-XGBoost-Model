@@ -1,64 +1,77 @@
-/// Whether an exercise is targeted for muscle growth or maximum strength.
-///
-/// Controls rep ranges, weight increments, and graduation thresholds inside
-/// [LocalRecommendationEngine].
+/// Whether an exercise is trained for muscle growth or maximum strength.
+/// Sets the rep range and how much weight is added at a time.
 enum TrainingMode {
-  /// Moderate weight, 8-12 rep range, +2.5 lb increments per progression.
-  hypertrophy,
+  /// 8-12 reps, one plate step at a time.
+  hypertrophy(addWeightAt: 12, restartReps: 10, plates: 1),
 
-  /// Heavy weight, 3-6 rep range, +5.0 lb increments per progression.
-  strength,
+  /// 3-6 reps, two plate steps at a time.
+  strength(addWeightAt: 6, restartReps: 5, plates: 2);
+
+  const TrainingMode({
+    required this.addWeightAt,
+    required this.restartReps,
+    required this.plates,
+  });
+
+  /// Average reps that earn more weight.
+  final int addWeightAt;
+
+  /// Reps to aim for after adding weight.
+  final int restartReps;
+
+  final int plates;
 }
 
-/// Which recommendation strategy [LocalRecommendationEngine] applies to a
-/// strength exercise. Chosen once when the exercise is added, since it's a
-/// property of how that lift tends to respond, not of a single session.
+/// How the next session is worked out for a strength exercise.
 enum ProgressionAlgorithm {
-  /// The default linear-progression algorithm: add weight on graduation,
-  /// hold and build reps otherwise, with plateau/safety overrides.
+  /// Add weight at the rep target, otherwise add reps.
   standard,
 
-  /// For exercises the user has flagged as chronically slow-progressing;
-  /// cycles intensity instead of chasing a straight line up.
+  /// For lifts that keep stalling: heavy, moderate and light sessions in turn.
   plateauBreaker,
 }
 
-/// The recommendation for a single exercise session.
+/// What a suggestion asks for. The names match rules.py.
+enum SuggestionKind {
+  newExercise('new'),
+  form('form'),
+  bodyweight('bodyweight'),
+  deload('deload'),
+  comeBack('come_back'),
+  repDrop('rep_drop'),
+  addWeight('add_weight'),
+  moreReps('more_reps'),
+  lessHelp('less_help'),
+  wave('wave');
+
+  const SuggestionKind(this.id);
+  final String id;
+}
+
+/// The suggested next session for one exercise.
 class Recommendation {
-  /// Suggested number of reps per set.
-  final int targetReps;
+  final SuggestionKind kind;
 
-  /// Suggested working weight in lbs.
-  final double targetWeight;
+  /// Weight in lbs. For assisted machines this is the help, not the load.
+  final double weight;
 
-  /// Short status label shown in the UI (e.g. "STRENGTH PROGRESSION: Weight Increased").
-  final String status;
+  final int reps;
 
-  /// Estimated 1-rep max derived from the most recent session.
-  final double predicted1RM;
+  /// Only set when the number of sets matters, as in a deload.
+  final int? sets;
 
-  /// The 1RM required to safely handle [targetWeight] at [targetReps].
-  final double required1RM;
+  /// One sentence that says why.
+  final String reason;
 
-  /// Contextual insight derived from logged comments: form issues, fatigue,
-  /// or momentum signals. Empty string when nothing notable was detected.
-  final String notesInsight;
+  /// Anything else worth knowing, or an empty string.
+  final String note;
 
   const Recommendation({
-    required this.targetReps,
-    required this.targetWeight,
-    required this.status,
-    required this.predicted1RM,
-    required this.required1RM,
-    this.notesInsight = '',
+    required this.kind,
+    required this.weight,
+    required this.reps,
+    required this.reason,
+    this.sets,
+    this.note = '',
   });
-
-  factory Recommendation.fromJson(Map<String, dynamic> json) => Recommendation(
-    targetReps: json['target_reps'] as int,
-    targetWeight: (json['target_weight'] as num).toDouble(),
-    status: json['status'] as String,
-    predicted1RM: (json['predicted_1rm'] as num).toDouble(),
-    required1RM: (json['required_1rm'] as num).toDouble(),
-    notesInsight: json['notes_insight'] as String? ?? '',
-  );
 }

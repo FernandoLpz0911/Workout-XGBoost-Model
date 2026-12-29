@@ -20,7 +20,6 @@ import threading
 from typing import Literal, Optional
 
 import joblib
-import numpy as np
 import pandas as pd
 from fastapi import (
     BackgroundTasks,
@@ -35,7 +34,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from pipeline import run_pipeline
-from rules import LastSession, suggest
+from rules import Session, slope, suggest
 
 app = FastAPI(title="Workout ML API")
 
@@ -258,12 +257,19 @@ class WorkoutRequest(BaseModel):
     mode: Literal["hypertrophy", "strength"] = "hypertrophy"
 
 
-def _momentum(one_rms) -> float:
-    """Slope of the last three sessions, the same way pipeline.py computes RM_Momentum."""
-    recent = list(one_rms)[-3:]
-    if len(recent) < 2:
-        return 0.0
-    return float(np.polyfit(range(len(recent)), recent, 1)[0])
+def _sessions(history: pd.DataFrame) -> list[Session]:
+    return [
+        Session(
+            weight=float(row.Work_Weight),
+            avg_reps=float(row.Work_Avg_Reps),
+            min_reps=float(row.Work_Min_Reps),
+            sets=int(row.Work_Sets),
+            one_rm=float(row.Session_Max_1RM),
+            form_issue=bool(row.Had_Form_Issue),
+            fatigue=bool(row.Had_Fatigue),
+        )
+        for row in history.itertuples()
+    ]
 
 
 def _inference_row(req: WorkoutRequest, history: pd.DataFrame, feature_cols: list) -> pd.DataFrame:
@@ -281,7 +287,7 @@ def _inference_row(req: WorkoutRequest, history: pd.DataFrame, feature_cols: lis
         "Prev_Rep_Consistency": last["Rep_Consistency"],
         "Prev_Form_Issue": last["Had_Form_Issue"],
         "Prev_Fatigue": last["Had_Fatigue"],
-        "RM_Momentum": _momentum(history["Session_Max_1RM"]),
+        "RM_Momentum": slope(history["Session_Max_1RM"]),
         f"Exercise_{req.exercise}": 1.0,
         f"Category_{req.category}": 1.0,
     }
@@ -300,27 +306,21 @@ def get_recommendation(req: WorkoutRequest, uid: str = Depends(get_uid)):
     if history.empty:
         raise HTTPException(404, "No data found for this exercise.")
 
-    last = history.iloc[-1]
+    if "Work_Weight" not in history:
+        raise HTTPException(
+            409, "This model was trained by an older version. Upload the CSV again."
+        )
+
     predicted_1rm = float(model.predict(_inference_row(req, history, feature_cols))[0])
-    suggestion = suggest(
-        LastSession(
-            max_weight=float(last["Max_Weight"]),
-            avg_reps=float(last["Avg_Reps"]),
-            form_issue=bool(last["Had_Form_Issue"]),
-            fatigue=bool(last["Had_Fatigue"]),
-        ),
-        one_rms=history["Session_Max_1RM"].tolist(),
-        momentum=_momentum(history["Session_Max_1RM"]),
-        predicted_1rm=predicted_1rm,
-        category=req.category,
-        mode=req.mode,
-    )
+    suggestion = suggest(_sessions(history), req.category, req.mode, predicted_1rm)
     return {
         "target_reps": suggestion.reps,
-        "target_weight": float(suggestion.weight),
-        "status": suggestion.status,
+        "target_weight": suggestion.weight,
+        "target_sets": suggestion.sets,
+        "kind": suggestion.kind,
+        "reason": suggestion.reason,
         "predicted_1rm": predicted_1rm,
-        "required_1rm": float(suggestion.required_1rm),
+        "required_1rm": suggestion.required_1rm,
         "notes_insight": " ".join(suggestion.insights),
     }
 

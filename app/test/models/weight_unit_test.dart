@@ -28,6 +28,16 @@ void main() {
     });
   });
 
+  test('formatWeight drops needless zeros', () {
+    expect(formatWeight(0, WeightUnit.lbs), '0');
+    expect(formatWeight(100, WeightUnit.lbs), '100');
+    expect(formatWeight(137.5, WeightUnit.lbs), '137.5');
+    expect(
+      formatWeight(displayToLbs(61.25, WeightUnit.kg), WeightUnit.kg),
+      '61.25',
+    );
+  });
+
   group('weightUnitLabel', () {
     test('labels lbs', () {
       expect(weightUnitLabel(WeightUnit.lbs), 'lbs');

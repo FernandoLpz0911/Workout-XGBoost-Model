@@ -1,0 +1,315 @@
+{
+  "one_rep_max": [
+    [100, 0, 0.0],
+    [0, 5, 0.0],
+    [100, 1, 100.0],
+    [100, 6, 116.14],
+    [100, 7, 120.02],
+    [100, 11, 136.63],
+    [100, 12, 138.82],
+    [100, 13, 140.42],
+    [100, 15, 141.72],
+    [200, 5, 225.02]
+  ],
+  "suggestions": [
+    {
+      "name": "rep target reached",
+      "category": "Chest",
+      "mode": "hypertrophy",
+      "sessions": [
+        [[100, 12], [100, 12], [100, 12]]
+      ],
+      "expect": {"kind": "add_weight", "weight": 102.5, "reps": 10}
+    },
+    {
+      "name": "rep target reached in strength mode",
+      "category": "Chest",
+      "mode": "strength",
+      "sessions": [
+        [[200, 6], [200, 6], [200, 6]]
+      ],
+      "expect": {"kind": "add_weight", "weight": 205, "reps": 5}
+    },
+    {
+      "name": "one more rep",
+      "category": "Chest",
+      "mode": "hypertrophy",
+      "sessions": [
+        [[100, 9], [100, 9], [100, 9]]
+      ],
+      "expect": {"kind": "more_reps", "weight": 100, "reps": 10}
+    },
+    {
+      "name": "one more rep in strength mode",
+      "category": "Chest",
+      "mode": "strength",
+      "sessions": [
+        [[200, 2], [200, 2], [200, 2]]
+      ],
+      "expect": {"kind": "more_reps", "weight": 200, "reps": 3}
+    },
+    {
+      "name": "half a rep rounds up",
+      "category": "Chest",
+      "mode": "hypertrophy",
+      "sessions": [
+        [[100, 8], [100, 7]]
+      ],
+      "expect": {"kind": "more_reps", "weight": 100, "reps": 9}
+    },
+    {
+      "name": "goal stops at the rep target",
+      "category": "Chest",
+      "mode": "hypertrophy",
+      "sessions": [
+        [[100, 12], [100, 11], [100, 11]]
+      ],
+      "expect": {"kind": "more_reps", "weight": 100, "reps": 12}
+    },
+    {
+      "name": "a heavy single does not set the weight",
+      "category": "Chest",
+      "mode": "hypertrophy",
+      "sessions": [
+        [[150, 1], [100, 9], [100, 9], [100, 9]]
+      ],
+      "expect": {"kind": "more_reps", "weight": 100, "reps": 10}
+    },
+    {
+      "name": "sets under 60% of the top weight are warm-ups",
+      "category": "Chest",
+      "mode": "hypertrophy",
+      "sessions": [
+        [[45, 15], [100, 9], [100, 9], [100, 9]]
+      ],
+      "expect": {"kind": "more_reps", "weight": 100, "reps": 10}
+    },
+    {
+      "name": "drop sets and warm-ups are ignored",
+      "category": "Chest",
+      "mode": "hypertrophy",
+      "sessions": [
+        [[80, 20, "warm up"], [100, 9], [100, 9], [100, 9], [70, 20, "drop set"]]
+      ],
+      "expect": {"kind": "more_reps", "weight": 100, "reps": 10}
+    },
+    {
+      "name": "a form note repeats the weight",
+      "category": "Chest",
+      "mode": "hypertrophy",
+      "sessions": [
+        [[100, 12, "form is off"], [100, 12], [100, 12]]
+      ],
+      "expect": {"kind": "form", "weight": 100, "reps": 10}
+    },
+    {
+      "name": "a note that denies a problem is not a problem",
+      "category": "Chest",
+      "mode": "hypertrophy",
+      "sessions": [
+        [[100, 12, "nothing felt wrong"], [100, 12, "nothing felt wrong"], [100, 12, "nothing felt wrong"]]
+      ],
+      "expect": {"kind": "add_weight", "weight": 102.5, "reps": 10}
+    },
+    {
+      "name": "a comma ends the denial",
+      "category": "Chest",
+      "mode": "hypertrophy",
+      "sessions": [
+        [[100, 12, "not bad, wrong grip"], [100, 12, "not bad, wrong grip"], [100, 12, "not bad, wrong grip"]]
+      ],
+      "expect": {"kind": "form", "weight": 100, "reps": 10}
+    },
+    {
+      "name": "reps that collapse",
+      "category": "Chest",
+      "mode": "hypertrophy",
+      "sessions": [
+        [[100, 12], [100, 9], [100, 3]]
+      ],
+      "expect": {"kind": "rep_drop", "weight": 100, "reps": 10}
+    },
+    {
+      "name": "no added weight",
+      "category": "Chest",
+      "mode": "hypertrophy",
+      "sessions": [
+        [[0, 8], [0, 8], [0, 8]]
+      ],
+      "expect": {"kind": "bodyweight", "weight": 0, "reps": 9}
+    },
+    {
+      "name": "no added weight, past the target",
+      "category": "Chest",
+      "mode": "hypertrophy",
+      "sessions": [
+        [[0, 14], [0, 14], [0, 14]]
+      ],
+      "expect": {"kind": "bodyweight", "weight": 0, "reps": 16}
+    },
+    {
+      "name": "four flat sessions",
+      "category": "Chest",
+      "mode": "hypertrophy",
+      "sessions": [
+        [[100, 9], [100, 9], [100, 9]],
+        [[100, 9], [100, 9], [100, 9]],
+        [[100, 9], [100, 9], [100, 9]],
+        [[100, 9], [100, 9], [100, 9]]
+      ],
+      "expect": {"kind": "deload", "weight": 90, "reps": 9, "sets": 2}
+    },
+    {
+      "name": "three flat sessions are not enough",
+      "category": "Chest",
+      "mode": "hypertrophy",
+      "sessions": [
+        [[100, 9], [100, 9], [100, 9]],
+        [[100, 9], [100, 9], [100, 9]],
+        [[100, 9], [100, 9], [100, 9]]
+      ],
+      "expect": {"kind": "more_reps", "weight": 100, "reps": 10}
+    },
+    {
+      "name": "a deload of a light dumbbell never drops far",
+      "category": "Biceps",
+      "mode": "hypertrophy",
+      "sessions": [
+        [[10, 9], [10, 9], [10, 9]],
+        [[10, 9], [10, 9], [10, 9]],
+        [[10, 9], [10, 9], [10, 9]],
+        [[10, 9], [10, 9], [10, 9]]
+      ],
+      "expect": {"kind": "deload", "weight": 10, "reps": 9, "sets": 2}
+    },
+    {
+      "name": "half a plate rounds up",
+      "category": "Biceps",
+      "mode": "hypertrophy",
+      "sessions": [
+        [[12.5, 9], [12.5, 9], [12.5, 9]],
+        [[12.5, 9], [12.5, 9], [12.5, 9]],
+        [[12.5, 9], [12.5, 9], [12.5, 9]],
+        [[12.5, 9], [12.5, 9], [12.5, 9]]
+      ],
+      "expect": {"kind": "deload", "weight": 12.5, "reps": 9, "sets": 2}
+    },
+    {
+      "name": "form comes before a plateau",
+      "category": "Chest",
+      "mode": "hypertrophy",
+      "sessions": [
+        [[100, 9], [100, 9], [100, 9]],
+        [[100, 9], [100, 9], [100, 9]],
+        [[100, 9], [100, 9], [100, 9]],
+        [[100, 9, "sloppy"], [100, 9, "sloppy"], [100, 9, "sloppy"]]
+      ],
+      "expect": {"kind": "form", "weight": 100, "reps": 10}
+    },
+    {
+      "name": "back to the usual weight after a deload",
+      "category": "Chest",
+      "mode": "hypertrophy",
+      "sessions": [
+        [[100, 9], [100, 9], [100, 9]],
+        [[100, 9], [100, 9], [100, 9]],
+        [[100, 9], [100, 9], [100, 9]],
+        [[100, 9], [100, 9], [100, 9]],
+        [[90, 9], [90, 9]]
+      ],
+      "expect": {"kind": "come_back", "weight": 100, "reps": 9}
+    },
+    {
+      "name": "fewer sets at the same weight is a deload too",
+      "category": "Biceps",
+      "mode": "hypertrophy",
+      "sessions": [
+        [[10, 9], [10, 9], [10, 9]],
+        [[10, 9], [10, 9], [10, 9]],
+        [[10, 9], [10, 9], [10, 9]],
+        [[10, 9], [10, 9], [10, 9]],
+        [[10, 9], [10, 9]]
+      ],
+      "expect": {"kind": "come_back", "weight": 10, "reps": 9}
+    },
+    {
+      "name": "a deload does not count towards the next plateau",
+      "category": "Chest",
+      "mode": "hypertrophy",
+      "sessions": [
+        [[100, 9], [100, 9], [100, 9]],
+        [[100, 9], [100, 9], [100, 9]],
+        [[100, 9], [100, 9], [100, 9]],
+        [[100, 9], [100, 9], [100, 9]],
+        [[90, 9], [90, 9]],
+        [[100, 9], [100, 9], [100, 9]],
+        [[100, 9], [100, 9], [100, 9]],
+        [[100, 9], [100, 9], [100, 9]]
+      ],
+      "expect": {"kind": "more_reps", "weight": 100, "reps": 10}
+    },
+    {
+      "name": "a second plateau",
+      "category": "Chest",
+      "mode": "hypertrophy",
+      "sessions": [
+        [[100, 9], [100, 9], [100, 9]],
+        [[100, 9], [100, 9], [100, 9]],
+        [[100, 9], [100, 9], [100, 9]],
+        [[100, 9], [100, 9], [100, 9]],
+        [[90, 9], [90, 9]],
+        [[100, 9], [100, 9], [100, 9]],
+        [[100, 9], [100, 9], [100, 9]],
+        [[100, 9], [100, 9], [100, 9]],
+        [[100, 9], [100, 9], [100, 9]]
+      ],
+      "expect": {"kind": "deload", "weight": 90, "reps": 9, "sets": 2}
+    },
+    {
+      "name": "a skipped deload is asked for again",
+      "category": "Chest",
+      "mode": "hypertrophy",
+      "sessions": [
+        [[100, 9], [100, 9], [100, 9]],
+        [[100, 9], [100, 9], [100, 9]],
+        [[100, 9], [100, 9], [100, 9]],
+        [[100, 9], [100, 9], [100, 9]],
+        [[100, 9], [100, 9], [100, 9]]
+      ],
+      "expect": {"kind": "deload", "weight": 90, "reps": 9, "sets": 2}
+    },
+    {
+      "name": "an old style deload, 60% for 15 reps",
+      "category": "Chest",
+      "mode": "hypertrophy",
+      "sessions": [
+        [[100, 9], [100, 9], [100, 9]],
+        [[100, 9], [100, 9], [100, 9]],
+        [[100, 9], [100, 9], [100, 9]],
+        [[100, 9], [100, 9], [100, 9]],
+        [[60, 15], [60, 15], [60, 15]]
+      ],
+      "expect": {"kind": "come_back", "weight": 100, "reps": 9}
+    },
+    {
+      "name": "falling strength lowers the target",
+      "category": "Chest",
+      "mode": "hypertrophy",
+      "sessions": [
+        [[100, 12], [100, 12], [100, 12]],
+        [[100, 10], [100, 10], [100, 10]],
+        [[90, 10], [90, 10], [90, 10]]
+      ],
+      "expect": {"kind": "more_reps", "weight": 90, "reps": 11}
+    },
+    {
+      "name": "a light lift going up",
+      "category": "Triceps",
+      "mode": "hypertrophy",
+      "sessions": [
+        [[20, 12], [20, 12], [20, 12]]
+      ],
+      "expect": {"kind": "add_weight", "weight": 22.5, "reps": 10}
+    }
+  ]
+}

@@ -156,52 +156,6 @@ void main() {
     });
   });
 
-  group('WorkoutSet: displayText', () {
-    test('strength set shows weight × reps', () {
-      final set = WorkoutSet(
-        date: DateTime.now(),
-        exercise: 'Squat',
-        category: 'Legs',
-        weight: 225.0,
-        reps: 5,
-      );
-      expect(set.displayText, '225.0 lbs × 5');
-    });
-
-    test('cardio with duration shows distance @ pace', () {
-      final set = WorkoutSet(
-        date: DateTime.now(),
-        exercise: 'General Running',
-        category: 'Cardio',
-        distance: 3.0,
-        distanceUnit: 'mi',
-        duration: '0:24:00',
-      );
-      expect(set.displayText, '3.00 mi @ 0:24:00');
-    });
-
-    test('cardio without duration shows distance only', () {
-      final set = WorkoutSet(
-        date: DateTime.now(),
-        exercise: 'Cycling',
-        category: 'Cardio',
-        distance: 10.0,
-        distanceUnit: 'km',
-      );
-      expect(set.displayText, '10.00 km');
-    });
-
-    test('time-based set (duration only) shows the duration string', () {
-      final set = WorkoutSet(
-        date: DateTime.now(),
-        exercise: 'Dead Hang',
-        category: 'Back',
-        duration: '0:01:30',
-      );
-      expect(set.displayText, '0:01:30');
-    });
-  });
-
   group('WorkoutSet: displayTextIn', () {
     test('strength set shows weight in lbs when unit is lbs', () {
       final set = WorkoutSet(
@@ -211,7 +165,7 @@ void main() {
         weight: 225.0,
         reps: 5,
       );
-      expect(set.displayTextIn(WeightUnit.lbs), '225.0 lbs × 5');
+      expect(set.displayTextIn(WeightUnit.lbs), '225 lbs × 5');
     });
 
     test('strength set converts weight to kg when unit is kg', () {
@@ -222,7 +176,7 @@ void main() {
         weight: 100.0,
         reps: 5,
       );
-      expect(set.displayTextIn(WeightUnit.kg), '45.4 kg × 5');
+      expect(set.displayTextIn(WeightUnit.kg), '45.36 kg × 5');
     });
 
     test('cardio with duration ignores weight unit', () {

@@ -75,6 +75,7 @@ class AppThemes {
       secondary: Colors.blueAccent,
       background: const Color(0xFF0E1117),
       surface: const Color(0xFF262730),
+      mutedText: const Color(0xFFB9BBC6),
       palette: const AppPalette(
         raisedSurface: Color(0xFF1C1C26),
         sheetBackground: Color(0xFF262730),
@@ -95,6 +96,7 @@ class AppThemes {
       secondary: const Color(0xFF9B7FD4),
       background: const Color(0xFFFFF3F8),
       surface: const Color(0xFFFFE7F1),
+      mutedText: const Color(0xFF6B5563),
       palette: const AppPalette(
         raisedSurface: Color(0xFFFBD6E6),
         sheetBackground: Color(0xFFFFEEF6),
@@ -109,6 +111,7 @@ class AppThemes {
     required Color secondary,
     required Color background,
     required Color surface,
+    required Color mutedText,
     required AppPalette palette,
   }) {
     final colorScheme = brightness == Brightness.dark
@@ -116,11 +119,15 @@ class AppThemes {
             primary: primary,
             secondary: secondary,
             surface: surface,
+            onSurfaceVariant: mutedText,
+            outline: mutedText.withValues(alpha: 0.5),
           )
         : ColorScheme.light(
             primary: primary,
             secondary: secondary,
             surface: surface,
+            onSurfaceVariant: mutedText,
+            outline: mutedText.withValues(alpha: 0.5),
           );
 
     return ThemeData(

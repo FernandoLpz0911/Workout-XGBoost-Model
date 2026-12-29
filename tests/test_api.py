@@ -30,6 +30,7 @@ from api import (
     app,
     get_uid,
 )
+from rules import one_rep_max
 
 # Override auth so every request provides UID without a real header.
 app.dependency_overrides[get_uid] = lambda: "uid_test"
@@ -66,6 +67,10 @@ def _make_model_assets():
             "Avg_Reps": [8.0],
             "Volume_Load": [3240.0],
             "Rep_Consistency": [0.9],
+            "Work_Weight": [135.0],
+            "Work_Sets": [3],
+            "Work_Avg_Reps": [8.0],
+            "Work_Min_Reps": [8.0],
             "Had_Form_Issue": [0],
             "Had_Fatigue": [0],
         }
@@ -222,7 +227,7 @@ class TestRecommendEndpoint:
         body = response.json()
         assert "target_reps" in body
         assert "target_weight" in body
-        assert "status" in body
+        assert body["reason"]
         assert "predicted_1rm" in body
 
     def test_recommendation_fields_are_correct_types(self):
@@ -234,7 +239,7 @@ class TestRecommendEndpoint:
         assert isinstance(body["target_reps"], int)
         assert isinstance(body["target_weight"], float)
         assert isinstance(body["predicted_1rm"], float)
-        assert isinstance(body["status"], str)
+        assert isinstance(body["kind"], str)
         assert isinstance(body["notes_insight"], str)
 
     def test_strength_mode_accepted(self):
@@ -243,8 +248,7 @@ class TestRecommendEndpoint:
             "/recommend",
             json={"exercise": "Bench Press", "category": "Chest", "mode": "strength"},
         ).json()
-        valid = {"STRENGTH", "FORM", "DELOAD", "ML OVERRIDE"}
-        assert any(v in body["status"] for v in valid)
+        assert body["target_reps"] == 5
 
     def test_unknown_mode_is_refused(self):
         response = client.post(
@@ -439,228 +443,36 @@ class TestDeleteUserDataEndpoint:
             assert client.delete("/delete-user-data").status_code == 200
 
 
-_DEFAULT_FEATURE_COLS = [
-    "Days_Since_Last",
-    "Previous_1RM",
-    "Last_Avg_Reps",
-    "Prev_Volume_Load",
-    "Prev_Rep_Consistency",
-    "Prev_Form_Issue",
-    "Prev_Fatigue",
-    "RM_Momentum",
-    "Exercise_Bench Press",
-    "Category_Chest",
-]
-
-
-def _make_custom_assets(
-    avg_reps=8.0,
-    max_weight=135.0,
-    had_form=0,
-    had_fatigue=0,
-    pred_1rm=300.0,
-    summary_rows=None,
-):
-    model = MagicMock()
-    model.predict.return_value = [pred_1rm]
-    if summary_rows is None:
-        summary_rows = pd.DataFrame(
-            {
-                "Date": [pd.Timestamp("2026-01-05")],
-                "Exercise": ["Bench Press"],
-                "Category": ["Chest"],
-                "Session_Max_1RM": [145.0],
-                "Days_Since_Last": [7.0],
-                "Max_Weight": [max_weight],
-                "Avg_Reps": [avg_reps],
-                "Volume_Load": [3240.0],
-                "Rep_Consistency": [0.9],
-                "Had_Form_Issue": [had_form],
-                "Had_Fatigue": [had_fatigue],
-            }
-        )
-    return model, _DEFAULT_FEATURE_COLS, summary_rows
-
-
-def _plateau_rows():
-    return pd.DataFrame(
-        {
-            "Date": [pd.Timestamp("2026-01-05")] * 4,
-            "Exercise": ["Bench Press"] * 4,
-            "Category": ["Chest"] * 4,
-            "Session_Max_1RM": [145.0, 145.0, 145.5, 145.0],
-            "Days_Since_Last": [7.0] * 4,
-            "Max_Weight": [135.0] * 4,
-            "Avg_Reps": [8.0] * 4,
-            "Volume_Load": [3240.0] * 4,
-            "Rep_Consistency": [0.9] * 4,
-            "Had_Form_Issue": [0] * 4,
-            "Had_Fatigue": [0] * 4,
-        }
-    )
-
-
 class TestRecommendLogic:
-    def _post(self, mode="hypertrophy"):
-        return client.post(
-            "/recommend",
-            json={"exercise": "Bench Press", "category": "Chest", "mode": mode},
-        )
+    """The rules have their own tests. These check what the endpoint passes in and out."""
 
-    def test_form_focus_status(self):
-        _inject_model(UID, _make_custom_assets(had_form=1))
-        assert "FORM FOCUS" in self._post().json()["status"]
+    def _post(self, sessions=1, predicted=300.0, **columns):
+        model, feature_cols, summary = _make_model_assets()
+        model.predict.return_value = [predicted]
+        summary = pd.concat([summary] * sessions, ignore_index=True).assign(**columns)
+        _inject_model(UID, (model, feature_cols, summary))
+        return client.post("/recommend", json={"exercise": "Bench Press", "category": "Chest"})
 
-    def test_form_focus_holds_weight(self):
-        _inject_model(UID, _make_custom_assets(had_form=1, max_weight=135.0))
-        assert self._post().json()["target_weight"] == 135.0
-
-    def test_form_focus_sets_hypertrophy_default_reps(self):
-        _inject_model(UID, _make_custom_assets(had_form=1))
-        assert self._post().json()["target_reps"] == 10
-
-    def test_form_focus_insight_mentions_technique(self):
-        _inject_model(UID, _make_custom_assets(had_form=1))
-        assert "technique" in self._post().json()["notes_insight"].lower()
-
-    def test_deload_status_when_plateau(self):
-        _inject_model(UID, _make_custom_assets(summary_rows=_plateau_rows()))
-        assert "DELOAD" in self._post().json()["status"]
-
-    def test_deload_sets_reps_to_15(self):
-        _inject_model(UID, _make_custom_assets(summary_rows=_plateau_rows()))
-        assert self._post().json()["target_reps"] == 15
-
-    def test_deload_reduces_weight_to_60_percent(self):
-        _inject_model(UID, _make_custom_assets(summary_rows=_plateau_rows()))
+    def test_more_reps(self):
         body = self._post().json()
-        assert body["target_weight"] == pytest.approx(round(135.0 * 0.6 / 2.5) * 2.5)
+        assert (body["kind"], body["target_weight"], body["target_reps"]) == ("more_reps", 135.0, 9)
+        assert body["target_sets"] is None
+        assert body["required_1rm"] == pytest.approx(one_rep_max(135, 9))
 
-    def test_hypertrophy_progression_status(self):
-        _inject_model(UID, _make_custom_assets(avg_reps=12.0))
-        assert "HYPERTROPHY PROGRESSION" in self._post().json()["status"]
+    def test_all_earlier_sessions_are_used(self):
+        body = self._post(sessions=4).json()
+        assert (body["kind"], body["target_weight"], body["target_sets"]) == ("deload", 122.5, 2)
 
-    def test_hypertrophy_progression_increases_weight_by_2_5(self):
-        _inject_model(UID, _make_custom_assets(avg_reps=12.0, max_weight=135.0))
-        assert self._post().json()["target_weight"] == pytest.approx(137.5)
+    def test_prediction_is_used(self):
+        assert self._post(predicted=140.0).json()["kind"] == "lighter"
 
-    def test_strength_progression_status(self):
-        _inject_model(UID, _make_custom_assets(avg_reps=6.0, max_weight=135.0))
-        assert "STRENGTH PROGRESSION" in self._post("strength").json()["status"]
+    def test_notes_are_used(self):
+        assert self._post(Had_Form_Issue=1).json()["kind"] == "form"
+        assert "fatigue" in self._post(Had_Fatigue=1).json()["notes_insight"]
 
-    def test_strength_progression_increases_weight_by_5(self):
-        _inject_model(UID, _make_custom_assets(avg_reps=6.0, max_weight=135.0))
-        assert self._post("strength").json()["target_weight"] == pytest.approx(140.0)
-
-    def test_hypertrophy_stabilization_status(self):
-        _inject_model(UID, _make_custom_assets(avg_reps=5.0))
-        assert "HYPERTROPHY STABILIZATION" in self._post().json()["status"]
-
-    def test_hypertrophy_stabilization_holds_weight(self):
-        _inject_model(UID, _make_custom_assets(avg_reps=5.0, max_weight=135.0))
-        assert self._post().json()["target_weight"] == pytest.approx(135.0)
-
-    def test_hypertrophy_stabilization_sets_reps_to_10(self):
-        _inject_model(UID, _make_custom_assets(avg_reps=5.0))
-        assert self._post().json()["target_reps"] == 10
-
-    def test_strength_stabilization_status(self):
-        _inject_model(UID, _make_custom_assets(avg_reps=2.0, max_weight=135.0))
-        assert "STRENGTH STABILIZATION" in self._post("strength").json()["status"]
-
-    def test_hypertrophy_volume_status(self):
-        _inject_model(UID, _make_custom_assets(avg_reps=8.0))
-        assert "HYPERTROPHY VOLUME" in self._post().json()["status"]
-
-    def test_hypertrophy_volume_sets_target_reps_to_12(self):
-        _inject_model(UID, _make_custom_assets(avg_reps=8.0))
-        assert self._post().json()["target_reps"] == 12
-
-    def test_ai_override_status_when_pred_1rm_too_low(self):
-        _inject_model(UID, _make_custom_assets(avg_reps=8.0, max_weight=135.0, pred_1rm=50.0))
-        assert "ML OVERRIDE" in self._post().json()["status"]
-
-    def test_ai_override_reduces_target_weight_below_last_weight(self):
-        _inject_model(UID, _make_custom_assets(avg_reps=8.0, max_weight=135.0, pred_1rm=50.0))
-        assert self._post().json()["target_weight"] < 135.0
-
-    def test_new_exercise_status_when_max_weight_is_zero(self):
-        _inject_model(UID, _make_custom_assets(max_weight=0.0, pred_1rm=200.0))
-        assert "NEW EXERCISE" in self._post().json()["status"]
-
-    def test_new_exercise_target_weight_derived_from_pred_1rm(self):
-        _inject_model(UID, _make_custom_assets(max_weight=0.0, pred_1rm=200.0))
-        body = self._post().json()
-        assert body["target_weight"] > 0
-        assert body["target_reps"] == 8
-
-    def test_fatigue_insight_when_had_fatigue(self):
-        _inject_model(UID, _make_custom_assets(had_fatigue=1))
-        assert "fatigue" in self._post().json()["notes_insight"].lower()
-
-    def test_plateau_insight_when_plateau_detected(self):
-        _inject_model(UID, _make_custom_assets(summary_rows=_plateau_rows()))
-        assert "4 sessions" in self._post().json()["notes_insight"]
-
-    def test_declining_momentum_insight(self):
-        rows = pd.DataFrame(
-            {
-                "Date": [pd.Timestamp("2026-01-05")] * 3,
-                "Exercise": ["Bench Press"] * 3,
-                "Category": ["Chest"] * 3,
-                "Session_Max_1RM": [150.0, 145.0, 140.0],
-                "Days_Since_Last": [7.0] * 3,
-                "Max_Weight": [135.0] * 3,
-                "Avg_Reps": [8.0] * 3,
-                "Volume_Load": [3240.0] * 3,
-                "Rep_Consistency": [0.9] * 3,
-                "Had_Form_Issue": [0] * 3,
-                "Had_Fatigue": [0] * 3,
-            }
-        )
-        _inject_model(UID, _make_custom_assets(summary_rows=rows))
-        assert "declining" in self._post().json()["notes_insight"].lower()
-
-    def test_rising_momentum_insight(self):
-        rows = pd.DataFrame(
-            {
-                "Date": [pd.Timestamp("2026-01-05")] * 3,
-                "Exercise": ["Bench Press"] * 3,
-                "Category": ["Chest"] * 3,
-                "Session_Max_1RM": [140.0, 148.0, 156.0],
-                "Days_Since_Last": [7.0] * 3,
-                "Max_Weight": [135.0] * 3,
-                "Avg_Reps": [8.0] * 3,
-                "Volume_Load": [3240.0] * 3,
-                "Rep_Consistency": [0.9] * 3,
-                "Had_Form_Issue": [0] * 3,
-                "Had_Fatigue": [0] * 3,
-            }
-        )
-        _inject_model(UID, _make_custom_assets(summary_rows=rows))
-        assert "momentum" in self._post().json()["notes_insight"].lower()
-
-    def test_two_session_momentum_does_not_crash(self):
-        rows = pd.DataFrame(
-            {
-                "Date": [pd.Timestamp("2026-01-05")] * 2,
-                "Exercise": ["Bench Press"] * 2,
-                "Category": ["Chest"] * 2,
-                "Session_Max_1RM": [140.0, 145.0],
-                "Days_Since_Last": [7.0] * 2,
-                "Max_Weight": [135.0] * 2,
-                "Avg_Reps": [8.0] * 2,
-                "Volume_Load": [3240.0] * 2,
-                "Rep_Consistency": [0.9] * 2,
-                "Had_Form_Issue": [0] * 2,
-                "Had_Fatigue": [0] * 2,
-            }
-        )
-        _inject_model(UID, _make_custom_assets(summary_rows=rows))
-        assert self._post().status_code == 200
-
-    def test_required_1rm_always_present_and_is_float(self):
-        _inject_model(UID, _make_model_assets())
-        body = self._post().json()
-        assert "required_1rm" in body
-        assert isinstance(body["required_1rm"], float)
+    def test_a_model_from_an_older_version_asks_for_the_csv_again(self):
+        model, feature_cols, summary = _make_model_assets()
+        _inject_model(UID, (model, feature_cols, summary.drop(columns="Work_Weight")))
+        response = client.post("/recommend", json={"exercise": "Bench Press", "category": "Chest"})
+        assert response.status_code == 409
+        assert "Upload the CSV again" in response.json()["detail"]
