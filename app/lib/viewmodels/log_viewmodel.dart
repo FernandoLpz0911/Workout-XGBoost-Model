@@ -223,9 +223,8 @@ class LogViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
   static const _plateauBreakerSeedKey = 'plateau_breaker_seed_applied_v1';
 
-  /// Exercises found to be chronically flat/declining across the user's
-  /// full training history (see docs/research/plateau-breaker-algorithm.md)
-  /// — seeded to [ProgressionAlgorithm.plateauBreaker] once, the first time
+  /// Isolation lifts that tend to stall early.
+  /// They are set to [ProgressionAlgorithm.plateauBreaker] once, the first time
   /// this runs, for whichever of these the user actually has logged.
   static const _plateauBreakerCandidates = <String>{
     'Dumbbell Curl',
@@ -339,7 +338,7 @@ class LogViewModel extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   /// Records today's qualifying-session-count as [exercise]'s plateau-breaker
-  /// cycle baseline — call exactly when the algorithm is switched to
+  /// cycle baseline. Call it exactly when the algorithm is switched to
   /// [ProgressionAlgorithm.plateauBreaker], so the wave phase starts fresh
   /// from this point instead of counting sessions logged before the switch.
   void _startPlateauBreakerCycle(String exercise) {
@@ -655,7 +654,7 @@ class LogViewModel extends ChangeNotifier with WidgetsBindingObserver {
       // broken by insertion order. List.sort isn't guaranteed stable, so
       // sorting straight to newest-first here could reshuffle same-day
       // sets (very common for FitNotes imports, which only carry a
-      // day-level date) — decorate with the pre-sort index and use it as
+      // day-level date): decorate with the pre-sort index and use it as
       // an explicit tiebreaker instead, which keeps each day's sets in
       // their original (performed) order no matter how large the list is.
       final loaded = await _storage.loadAll();
@@ -686,7 +685,7 @@ class LogViewModel extends ChangeNotifier with WidgetsBindingObserver {
       _loadTodaySession();
       lastActionMessage = count > 0
           ? 'Imported $count sets from CSV.'
-          : 'No new sets found — everything in that file is already imported.';
+          : 'No new sets found. Everything in that file is already imported.';
       if (count > 0) NotificationService.scheduleWorkoutReminder();
     } catch (e) {
       lastActionMessage = 'Import failed: $e';

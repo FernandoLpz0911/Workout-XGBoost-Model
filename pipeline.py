@@ -14,9 +14,9 @@ def calculate_hybrid_1rm(weight: float, reps: int) -> float:
     single formula performs poorly across all rep ranges. Three formulas
     are blended by range:
 
-    - Brzycki  (1–6 reps): derived from powerlifting data; accurate for
+    - Brzycki  (1-6 reps): derived from powerlifting data; accurate for
       heavy, low-rep work where percentage-of-1RM is high.
-    - Epley    (7–11 reps): general-purpose formula; good mid-range fit.
+    - Epley    (7-11 reps): general-purpose formula; good mid-range fit.
     - Mayhew   (12+ reps): exponential decay prevents wild extrapolation
       when reps approach muscular endurance territory.
     """
@@ -24,16 +24,16 @@ def calculate_hybrid_1rm(weight: float, reps: int) -> float:
         return 0
     if reps <= 6:
         # CAUTION: denominator (1.0278 - 0.0278 * reps) reaches zero at ~37 reps,
-        # but this branch only runs for reps 1–6 so division-by-zero is impossible.
+        # but this branch only runs for reps 1-6 so division-by-zero is impossible.
         return weight / (1.0278 - 0.0278 * reps)
     if reps <= 11:
         return weight * (1 + 0.0333 * reps)
-    # Mayhew: as reps → ∞, the exponential term vanishes and the formula
+    # Mayhew: as reps -> ∞, the exponential term vanishes and the formula
     # plateaus near (100 * weight) / 52.2, acting as a natural upper bound.
     return (100 * weight) / (52.2 + 41.9 * np.exp(-0.055 * reps))
 
 
-# Compiled once at module level — these patterns run across every row in the
+# Compiled once at module level: these patterns run across every row in the
 # CSV, so avoiding re-compilation per row matters on large datasets.
 _FORM_ISSUE_RE = re.compile(
     r"did it wrong|wrong|unsure|too heavy|failed|couldn't"
@@ -50,7 +50,7 @@ _DROP_SET_RE = re.compile(r"drop\s*set|no rest", re.IGNORECASE)
 _WARMUP_RE = re.compile(r"warm[\s-]?up", re.IGNORECASE)
 
 # Only weight-and-reps categories produce valid 1RM estimates.
-# Cardio uses distance/duration; Passive logs recovery — both are excluded.
+# Cardio uses distance/duration; Passive logs recovery, both are excluded.
 STRENGTH_CATEGORIES = {
     # FitNotes export names
     "Chest",
@@ -89,7 +89,7 @@ def _rolling_slope(series: pd.Series) -> pd.Series:
 
     A 3-session window balances noise suppression against responsiveness:
     single-session variance is high (bad sleep, stress, nutrition can drop
-    1RM by 5–10%), but wider windows lag too far behind genuine trends.
+    1RM by 5-10%), but wider windows lag too far behind genuine trends.
     With only two sessions the slope is their difference, matching how api.py
     computes momentum at inference time. A single session has no trend, so it is 0.
     """
@@ -127,7 +127,7 @@ def build_features(uploaded_file) -> tuple:
             "Export your data from FitNotes and try again."
         )
 
-    # Keep only strength exercises — Cardio/Passive data can't produce a 1RM estimate.
+    # Keep only strength exercises: Cardio/Passive data can't produce a 1RM estimate.
     df = df[df["Category"].isin(STRENGTH_CATEGORIES)].copy()
 
     # errors="coerce" turns non-numeric strings (e.g. "N/A", "--") into NaN
@@ -196,7 +196,7 @@ def build_features(uploaded_file) -> tuple:
 
     # Lag features give the model visibility into the previous session.
     # What happened last time is the strongest single predictor of next-session
-    # performance — hence Previous_1RM and Days_Since_Last are the most important features.
+    # performance, so Previous_1RM and Days_Since_Last are the most important features.
     by_exercise = session_summary.groupby("Exercise")
     # Fill the very first session's Days_Since_Last with 14 (a typical weekly cadence).
     session_summary["Days_Since_Last"] = by_exercise["Date"].diff().dt.days.fillna(14)
@@ -217,7 +217,7 @@ def build_features(uploaded_file) -> tuple:
     )
 
     # One-hot encode Exercise and Category so the model learns separate coefficients
-    # per movement pattern — squat and bench press respond very differently.
+    # per movement pattern: squat and bench press respond very differently.
     feature_matrix = pd.get_dummies(session_summary, columns=["Exercise", "Category"])
 
     # These columns are either the prediction target (Session_Max_1RM) or are

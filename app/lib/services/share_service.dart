@@ -35,12 +35,12 @@ class ShareService {
     for (final entry in byExercise.entries) {
       buf.writeln(entry.key);
       for (final s in entry.value) {
-        final note = s.comment.isNotEmpty ? ' — "${s.comment}"' : '';
+        final note = s.comment.isNotEmpty ? ': "${s.comment}"' : '';
         buf.writeln('${s.displayTextIn(unit)}$note');
       }
       buf.writeln();
     }
 
-    await Share.share(buf.toString().trim(), subject: 'Workout — $dateLabel');
+    await Share.share(buf.toString().trim(), subject: 'Workout, $dateLabel');
   }
 }

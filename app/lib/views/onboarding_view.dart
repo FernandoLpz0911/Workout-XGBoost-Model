@@ -52,7 +52,7 @@ class _OnboardingViewState extends State<OnboardingView> {
       iconColor: Colors.amber,
       title: 'Your Notes Matter',
       body:
-          'Write what happened during a set — "forearm gave out", '
+          'Write what happened during a set: "forearm gave out", '
           '"form felt sloppy", "drop set". RepIQ reads these and adjusts '
           'your next session accordingly.',
     ),

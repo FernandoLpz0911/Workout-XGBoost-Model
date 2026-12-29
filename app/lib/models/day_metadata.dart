@@ -1,4 +1,4 @@
-/// Whole-day metadata — a comment and/or a start/end time for a workout day.
+/// Whole-day metadata: a comment and/or a start/end time for a workout day.
 /// Distinct from per-set [WorkoutSet.comment].
 class DayMetadata {
   final String comment;

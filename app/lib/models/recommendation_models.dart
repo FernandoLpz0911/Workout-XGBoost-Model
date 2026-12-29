@@ -3,10 +3,10 @@
 /// Controls rep ranges, weight increments, and graduation thresholds inside
 /// [LocalRecommendationEngine].
 enum TrainingMode {
-  /// Moderate weight, 8–12 rep range, +2.5 lb increments per progression.
+  /// Moderate weight, 8-12 rep range, +2.5 lb increments per progression.
   hypertrophy,
 
-  /// Heavy weight, 3–6 rep range, +5.0 lb increments per progression.
+  /// Heavy weight, 3-6 rep range, +5.0 lb increments per progression.
   strength,
 }
 
@@ -18,7 +18,7 @@ enum ProgressionAlgorithm {
   /// hold and build reps otherwise, with plateau/safety overrides.
   standard,
 
-  /// For exercises the user has flagged as chronically slow-progressing —
+  /// For exercises the user has flagged as chronically slow-progressing;
   /// cycles intensity instead of chasing a straight line up.
   plateauBreaker,
 }
@@ -40,7 +40,7 @@ class Recommendation {
   /// The 1RM required to safely handle [targetWeight] at [targetReps].
   final double required1RM;
 
-  /// Contextual insight derived from logged comments — form issues, fatigue,
+  /// Contextual insight derived from logged comments: form issues, fatigue,
   /// or momentum signals. Empty string when nothing notable was detected.
   final String notesInsight;
 

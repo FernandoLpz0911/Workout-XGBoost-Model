@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// A colored circular icon badge — the shared visual language for leading
+/// A colored circular icon badge: the shared visual language for leading
 /// icons across every list-style screen (Settings, Log, Progress, History,
 /// Calendar), so the app reads as one cohesive system.
 class IconAvatar extends StatelessWidget {

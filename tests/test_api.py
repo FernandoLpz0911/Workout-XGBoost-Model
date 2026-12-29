@@ -1,7 +1,6 @@
 """Tests for api.py FastAPI endpoints.
 
-No cloud dependencies — api.py is fully local. Tests patch disk I/O where
-needed so no real files are written during the test run.
+Tests patch disk access where needed, so no real files are written.
 """
 
 import os

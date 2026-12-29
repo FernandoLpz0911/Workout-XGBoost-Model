@@ -1,7 +1,7 @@
 /// Which body metric a [BodyMeasurement] records.
 enum BodyMeasurementType { weight, bodyFat }
 
-/// One logged body-tracker reading — bodyweight (lbs) or body fat (%).
+/// One logged body-tracker reading: bodyweight (lbs) or body fat (%).
 class BodyMeasurement {
   /// SQLite row id. Null until the reading has been persisted.
   final int? id;

@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:repiq/models/body_measurement.dart';
 
 void main() {
-  group('BodyMeasurement — copyWith', () {
+  group('BodyMeasurement: copyWith', () {
     test('assigns a new id while preserving other fields', () {
       final date = DateTime(2026, 3, 1);
       final original = BodyMeasurement(

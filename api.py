@@ -1,4 +1,4 @@
-"""Workout ML — local FastAPI backend serving per-user XGBoost models.
+"""Workout ML: local FastAPI backend serving per-user XGBoost models.
 
 Endpoints
 ---------
@@ -142,7 +142,7 @@ def _load_user_model(uid: str) -> tuple | None:
 
 
 def get_uid(x_user_id: Optional[str] = Header(None)) -> str:
-    """FastAPI dependency — extract the user ID from the X-User-ID header.
+    """FastAPI dependency: extract the user ID from the X-User-ID header.
 
     Raises 401 if the header is absent; all routes require a user identity.
     Raises 400 if it is not safe to use as a directory name.
@@ -246,13 +246,13 @@ def get_recommendation(req: WorkoutRequest, uid: str = Depends(get_uid)):
     """Return a machine learning-generated weight and rep target for the given exercise.
 
     Decision logic (in priority order):
-    1. FORM FOCUS    — technique issues logged last session; repeat weight.
-    2. DELOAD        — 4-session plateau detected; drop to 60% to reset fatigue.
-    3. PROGRESSION   — hit graduation reps last session; bump weight.
-    4. STABILIZATION — reps too low to safely progress; build rep count first.
-    5. VOLUME        — in the working rep range; push toward graduation target.
-    6. ML OVERRIDE   — XGBoost predicts capacity too low; scale weight down.
-    7. NEW EXERCISE  — no prior data; baseline from predicted 1RM.
+    1. FORM FOCUS: technique issues logged last session; repeat weight.
+    2. DELOAD: 4-session plateau detected; drop to 60% to reset fatigue.
+    3. PROGRESSION: hit graduation reps last session; bump weight.
+    4. STABILIZATION: reps too low to safely progress; build rep count first.
+    5. VOLUME: in the working rep range; push toward graduation target.
+    6. ML OVERRIDE: XGBoost predicts capacity too low; scale weight down.
+    7. NEW EXERCISE: no prior data; baseline from predicted 1RM.
     """
     assets = _load_user_model(uid)
     if assets is None:
@@ -294,7 +294,7 @@ def get_recommendation(req: WorkoutRequest, uid: str = Depends(get_uid)):
     # Build a single-row DataFrame mirroring the training feature schema.
     # Start with all zeros so unseen one-hot columns default to 0.
     # CAUTION: special chars in req.exercise (e.g. "[", "]", "<") won't match
-    # one-hot column names — model still runs but may be less accurate.
+    # one-hot column names: model still runs but may be less accurate.
     inference_row = pd.DataFrame({col: [0.0] for col in feature_cols})
     inference_row.at[0, "Days_Since_Last"] = days_since_last_session
     inference_row.at[0, "Previous_1RM"] = last_session_1rm
@@ -345,7 +345,7 @@ def get_recommendation(req: WorkoutRequest, uid: str = Depends(get_uid)):
     elif is_plateaued:
         target_weight = round(last_max_weight * 0.6 / 2.5) * 2.5
         target_reps = 15
-        progression_status = "DELOAD: Plateau — back off to rebuild work capacity"
+        progression_status = "DELOAD: Plateau, back off to rebuild work capacity"
 
     elif last_avg_reps >= graduation_reps:
         target_weight = last_max_weight + weight_increment
@@ -369,21 +369,21 @@ def get_recommendation(req: WorkoutRequest, uid: str = Depends(get_uid)):
         required_1rm = float(target_weight * (1 + 0.0333 * target_reps))
         if not is_plateaued and predicted_1rm < required_1rm * safety_threshold:
             target_weight = round(_epley_working_weight(predicted_1rm, target_reps) / 2.5) * 2.5
-            status = "ML OVERRIDE: Fatigue — weight adjusted for safety"
+            status = "ML OVERRIDE: Fatigue, weight adjusted for safety"
         else:
             status = progression_status
 
     insights = []
     if had_form_issues:
-        insights.append("Form issues logged last session — prioritize technique today.")
+        insights.append("Form issues logged last session, so prioritize technique today.")
     if is_plateaued:
         insights.append("No 1RM gain in 4 sessions. Deload to 60% to rebuild capacity.")
     if had_fatigue:
-        insights.append("Fatigue logged last session — consider a grip aid or extra rest.")
+        insights.append("Fatigue logged last session. Consider a grip aid or extra rest.")
     if one_rm_momentum < -2:
-        insights.append("1RM declining — deload or extra recovery may help.")
+        insights.append("1RM declining. A deload or extra recovery may help.")
     elif one_rm_momentum > 5:
-        insights.append("Strong momentum — 1RM climbing consistently!")
+        insights.append("Strong momentum, 1RM climbing consistently!")
 
     return {
         "target_reps": int(target_reps),
@@ -400,7 +400,7 @@ def delete_user_data(uid: str = Depends(get_uid)):
     """Delete all locally stored model data for the user.
 
     Removes the on-disk model directory and the in-process cache entry.
-    Best-effort — always returns 200 so the client can proceed with cleanup.
+    Best effort: always returns 200 so the client can proceed with cleanup.
     """
     _model_cache.pop(uid, None)
     shutil.rmtree(_model_dir(uid), ignore_errors=True)

@@ -15,8 +15,8 @@ import 'package:repiq/viewmodels/log_viewmodel.dart';
 /// Settings screen with local data stats, appearance/theme picker, FitNotes
 /// CSV import, legal links, and a danger-zone clear action.
 ///
-/// Every row shares one visual language — a colored circular icon avatar,
-/// title, optional subtitle, and a chevron or inline control — grouped into
+/// Every row shares one visual language: a colored circular icon avatar,
+/// title, optional subtitle, and a chevron or inline control, grouped into
 /// a handful of cards so it reads as one cohesive screen rather than a
 /// stack of differently-styled rows.
 class SettingsView extends StatelessWidget {
@@ -260,7 +260,7 @@ class SettingsView extends StatelessWidget {
   }
 }
 
-/// One selectable row in the Appearance card — a color-swatch preview,
+/// One selectable row in the Appearance card: a color-swatch preview,
 /// theme name, and a radio indicating the active theme. Reads its
 /// selection state from the ancestor [RadioGroup].
 class _ThemeOptionTile extends StatelessWidget {

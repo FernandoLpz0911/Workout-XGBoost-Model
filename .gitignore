@@ -1,9 +1,9 @@
-# ── Project artifacts (never commit) ─────────────────────────────────────────
+# Project artifacts (never commit)
 *.joblib
 Processed_Workout_Data.csv
 FitNotes_Export_*.csv
 
-# ── Python ────────────────────────────────────────────────────────────────────
+# Python
 __pycache__/
 *.py[cod]
 *.pyc
@@ -38,10 +38,7 @@ htmlcov/
 .env
 .envrc
 
-# ── IDE / OS ──────────────────────────────────────────────────────────────────
+# IDE / OS
 .DS_Store
 *.swp
 .history
-
-# Local tooling
-.claude/skills/
