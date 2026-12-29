@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
 import 'package:repiq/models/body_measurement.dart';
+import 'package:repiq/models/weight_unit.dart';
 import 'package:repiq/models/workout_set.dart';
 
 /// Persists all local workout data in a SQLite database.
@@ -252,18 +253,20 @@ class LocalStorageService {
   /// its relative order well-defined, without perturbing which calendar day
   /// it's grouped under.
   Future<int> importFromCsvText(String csvText) async {
-    final lines = csvText.replaceAll('\r\n', '\n').split('\n');
-    if (lines.length < 2) return 0;
+    final rows = _parseCsv(csvText.replaceAll('\r\n', '\n'));
+    if (rows.length < 2) return 0;
 
     final newSets = <WorkoutSet>[];
     final perDayOccurrence = <String, int>{};
-    for (final line in lines.skip(1)) {
-      if (line.trim().isEmpty) continue;
+    for (final p in rows.skip(1)) {
       try {
-        final p = _parseCsvLine(line);
         if (p.length < 6) continue;
 
-        final weight = double.tryParse(p[3].trim()) ?? 0.0;
+        final value = double.tryParse(p[3].trim()) ?? 0.0;
+        // FitNotes writes "kgs" for metric users. Sets are stored in lbs.
+        final weight = p[4].trim().toLowerCase().startsWith('kg')
+            ? displayToLbs(value, WeightUnit.kg)
+            : value;
         final reps = int.tryParse(p[5].trim()) ?? 0;
         final distance = p.length > 6 ? double.tryParse(p[6].trim()) : null;
         final distanceUnit = (p.length > 7 && p[7].trim().isNotEmpty)
@@ -449,27 +452,49 @@ class LocalStorageService {
     comment: row['comment'] as String? ?? '',
   );
 
-  static List<String> _parseCsvLine(String line) {
-    final result = <String>[];
-    var inQuotes = false;
+  static final _rowStart = RegExp(r'\d{4}-\d{2}-\d{2}');
+
+  /// Splits the whole text at once, because a quoted note can contain a
+  /// line break. A line that starts with a date is always a new row, so one
+  /// unclosed quote cannot swallow the rest of the file.
+  static List<List<String>> _parseCsv(String text) {
+    final rows = <List<String>>[];
+    var row = <String>[];
     final buf = StringBuffer();
-    for (int i = 0; i < line.length; i++) {
-      final c = line[i];
+    var inQuotes = false;
+
+    void endField() {
+      row.add(buf.toString());
+      buf.clear();
+    }
+
+    for (var i = 0; i < text.length; i++) {
+      final c = text[i];
       if (c == '"') {
-        if (inQuotes && i + 1 < line.length && line[i + 1] == '"') {
+        if (inQuotes && i + 1 < text.length && text[i + 1] == '"') {
           buf.write('"');
           i++;
-        } else {
+        } else if (inQuotes || buf.isEmpty) {
           inQuotes = !inQuotes;
+        } else {
+          buf.write(c);
         }
       } else if (c == ',' && !inQuotes) {
-        result.add(buf.toString());
-        buf.clear();
+        endField();
+      } else if (c == '\n' &&
+          (!inQuotes || text.startsWith(_rowStart, i + 1))) {
+        inQuotes = false;
+        endField();
+        rows.add(row);
+        row = [];
       } else {
         buf.write(c);
       }
     }
-    result.add(buf.toString());
-    return result;
+    if (buf.isNotEmpty || row.isNotEmpty) {
+      endField();
+      rows.add(row);
+    }
+    return rows;
   }
 }

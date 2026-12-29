@@ -298,3 +298,16 @@ def test_a_csv_without_notes_still_trains():
     rows = "".join(f"2026-01-{d:02d},Squat,Legs,{100 + d},8\n" for d in range(1, 13))
     X, _, _ = build_features(io.StringIO("Date,Exercise,Category,Weight,Reps\n" + rows))
     assert len(X) == 12
+
+
+def test_weights_in_kg_are_converted_to_lbs():
+    header = "Date,Exercise,Category,Weight,Weight Unit,Reps"
+    days = pd.date_range("2026-01-01", periods=12, freq="7D").strftime("%Y-%m-%d")
+
+    def peak(weight: float, unit: str) -> float:
+        rows = [f"{day},Squat,Legs,{weight},{unit},5" for day in days]
+        file = io.BytesIO("\n".join([header, *rows]).encode())
+        return build_features(file)[2]["Max_Weight"].iloc[0]
+
+    assert peak(100, "kgs") == pytest.approx(220.46, abs=0.01)
+    assert peak(100, "lbs") == 100

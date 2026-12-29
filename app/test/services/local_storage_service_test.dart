@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:repiq/models/body_measurement.dart';
+import 'package:repiq/models/weight_unit.dart';
 import 'package:repiq/models/workout_set.dart';
 import 'package:repiq/services/local_storage_service.dart';
 
@@ -191,6 +192,54 @@ void main() {
 ''';
 
   group('importFromCsvText', () {
+    const header =
+        'Date,Exercise,Category,Weight,Weight Unit,Reps,Distance,'
+        'Distance Unit,Time,Comment';
+
+    test('converts weights in kg to lbs', () async {
+      await storage.importFromCsvText(
+        '$header\n2026-01-15,Squat,Legs,100.0,kgs,5,,,,\n',
+      );
+      expect((await storage.loadAll()).single.weight, closeTo(220.46, 0.01));
+    });
+
+    test('importing the app\'s own export adds nothing', () async {
+      await storage.appendSets([
+        WorkoutSet(
+          date: DateTime(2026, 1, 15, 18),
+          exercise: 'Squat',
+          category: 'Legs',
+          weight: displayToLbs(60, WeightUnit.kg),
+          reps: 5,
+          comment: 'left knee sore\n"easy" otherwise, though',
+        ),
+        WorkoutSet(
+          date: DateTime(2026, 1, 15, 19),
+          exercise: 'General Running',
+          category: 'Cardio',
+          distance: 3.107,
+          distanceUnit: 'mi',
+          duration: '0:28:00',
+        ),
+      ]);
+      final csv = utf8.decode(await storage.exportAsCsvBytes());
+      expect(await storage.importFromCsvText(csv), 0);
+      expect(await storage.count(), 2);
+    });
+
+    test('an unclosed quote does not swallow the next rows', () async {
+      final added = await storage.importFromCsvText(
+        '$header\n'
+        '2026-01-15,Squat,Legs,200.0,lbs,5,,,,"heavy\n'
+        '2026-01-16,Squat,Legs,205.0,lbs,5,,,,used a 10" box\n',
+      );
+      expect(added, 2);
+      expect((await storage.loadAll()).map((s) => s.comment).toSet(), {
+        'heavy',
+        'used a 10" box',
+      });
+    });
+
     test('imports new rows and returns the count', () async {
       final count = await storage.importFromCsvText(validCsv);
       expect(count, 2);

@@ -51,6 +51,8 @@ _WARMUP_RE = re.compile(r"warm[\s-]?up", re.IGNORECASE)
 
 # Only weight-and-reps categories produce valid 1RM estimates.
 # Cardio uses distance/duration; Passive logs recovery, both are excluded.
+KG_PER_LB = 0.45359237
+
 STRENGTH_CATEGORIES = {
     # FitNotes export names
     "Chest",
@@ -149,8 +151,12 @@ def build_features(uploaded_file) -> tuple:
 
     # errors="coerce" turns non-numeric strings (e.g. "N/A", "--") into NaN
     # so they're cleanly dropped by dropna rather than crashing later arithmetic.
-    df["Weight"] = pd.to_numeric(df["Weight"], errors="coerce")
+    df["Weight"] = pd.to_numeric(df["Weight"], errors="coerce").astype(float)
     df["Reps"] = pd.to_numeric(df["Reps"], errors="coerce")
+    # The app stores and compares everything in lbs, but FitNotes exports kg for metric users.
+    if "Weight Unit" in df.columns:
+        in_kg = df["Weight Unit"].astype(str).str.strip().str.lower().str.startswith("kg")
+        df.loc[in_kg, "Weight"] = df.loc[in_kg, "Weight"] / KG_PER_LB
     df = df.dropna(subset=["Weight", "Reps"]).copy()
     df["Date"] = pd.to_datetime(df["Date"])
 

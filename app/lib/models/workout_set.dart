@@ -73,13 +73,16 @@ class WorkoutSet {
   );
 
   /// Returns a FitNotes-compatible CSV row for this set.
+  ///
+  /// Numbers are not rounded. A set logged as 60 kg is 132.277... lbs, and a
+  /// rounded copy would be imported again as a different set.
   String toCsvRow() {
     final d = _fmtDate(date);
-    final w = weight > 0 ? weight.toStringAsFixed(1) : '';
+    final w = weight > 0 ? weight.toString() : '';
     final wUnit = weight > 0 ? 'lbs' : '';
     final r = reps > 0 ? reps.toString() : '';
     final dist = (distance != null && distance! > 0)
-        ? distance!.toStringAsFixed(2)
+        ? distance!.toString()
         : '';
     final dUnit = (distance != null && distance! > 0)
         ? (distanceUnit ?? 'mi')
