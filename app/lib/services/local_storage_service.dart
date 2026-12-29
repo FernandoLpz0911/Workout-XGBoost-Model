@@ -140,9 +140,22 @@ class LocalStorageService {
     return Sqflite.firstIntValue(result) ?? 0;
   }
 
+  /// Deletes everything the user has entered. Theme and units stay.
   Future<void> clear() async {
     final db = await _database;
-    await db.delete('sets');
+    await db.transaction((txn) async {
+      await txn.delete('sets');
+      await txn.delete('body_measurements');
+    });
+    final prefs = await SharedPreferences.getInstance();
+    for (final key in [
+      _dayMetadataKey,
+      _modesKey,
+      _algorithmsKey,
+      _plateauBreakerCycleStartKey,
+    ]) {
+      await prefs.remove(key);
+    }
   }
 
   Future<void> close() async {

@@ -6,6 +6,7 @@ import 'package:repiq/services/units_controller.dart';
 import 'package:repiq/utils/date_format.dart';
 import 'package:repiq/viewmodels/log_viewmodel.dart';
 import 'package:repiq/views/log_view.dart';
+import 'package:repiq/views/widgets/delete_set.dart';
 import 'package:repiq/views/widgets/metric_chart.dart';
 import 'package:repiq/views/widgets/note_indicator.dart';
 
@@ -268,9 +269,7 @@ class _HistoryTab extends StatelessWidget {
                               constraints: const BoxConstraints(),
                               visualDensity: VisualDensity.compact,
                               tooltip: 'Delete',
-                              onPressed: () => context
-                                  .read<LogViewModel>()
-                                  .deleteHistorySet(s),
+                              onPressed: () => deleteSetWithUndo(context, s),
                             ),
                           ],
                         ),

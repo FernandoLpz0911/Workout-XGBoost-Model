@@ -126,6 +126,9 @@ class LogViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
   Map<String, List<WorkoutSet>>? _historyByDateCache;
 
+  /// The day [session] belongs to.
+  String _sessionDay = '';
+
   static const _presetExercises = <String, List<String>>{
     'Back': [
       'Barbell Row',
@@ -404,9 +407,26 @@ class LogViewModel extends ChangeNotifier with WidgetsBindingObserver {
     );
   }
 
-  void _loadTodaySession() {
+  /// The app can stay open for days, so yesterday's workout is put away the
+  /// next time it is opened. A workout that runs past midnight is left alone.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) startNewDayIfNeeded(DateTime.now());
+  }
+
+  void startNewDayIfNeeded(DateTime now) {
+    if (isDictLoading || _sessionDay == _fmtDate(now)) return;
+    final stillTraining = session.any(
+      (ex) => ex.sets.any((s) => now.difference(s.date).inHours < 3),
+    );
+    if (stillTraining) return;
+    _loadTodaySession(now);
+    notifyListeners();
+  }
+
+  void _loadTodaySession([DateTime? now]) {
     session.clear();
-    final today = _fmtDate(DateTime.now());
+    final today = _sessionDay = _fmtDate(now ?? DateTime.now());
     final todaySets = history.where((s) => _fmtDate(s.date) == today).toList()
       ..sort((a, b) => a.date.compareTo(b.date));
 
@@ -626,6 +646,25 @@ class LogViewModel extends ChangeNotifier with WidgetsBindingObserver {
     _storage.deleteSet(set);
   }
 
+  /// Puts back a set that [deleteHistorySet] removed.
+  void restoreHistorySet(WorkoutSet set) {
+    final older = history.indexWhere((s) => s.date.isBefore(set.date));
+    history.insert(older == -1 ? history.length : older, set);
+    if (_fmtDate(set.date) == _sessionDay) {
+      for (final ex in session) {
+        if (ex.exercise == set.exercise && ex.category == set.category) {
+          ex.sets.add(set);
+          ex.sets.sort((a, b) => a.date.compareTo(b.date));
+          break;
+        }
+      }
+    }
+    _invalidateHistoryCache();
+    localSetCount++;
+    notifyListeners();
+    _storage.addSet(set);
+  }
+
   void removeExercise(int index) {
     final sets = List<WorkoutSet>.from(session[index].sets);
     session.removeAt(index);
@@ -711,6 +750,10 @@ class LogViewModel extends ChangeNotifier with WidgetsBindingObserver {
     final prefs = _prefs ??= await SharedPreferences.getInstance();
     await prefs.remove(_sessionOrderKey);
     await prefs.remove(_sessionOrderDateKey);
+    _dayMetadata = {};
+    _trainingModes = {};
+    _progressionAlgorithms = {};
+    _plateauBreakerCycleStart = {};
     await _loadHistory();
     _rebuildDict();
     session.clear();

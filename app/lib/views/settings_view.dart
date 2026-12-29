@@ -197,8 +197,7 @@ class SettingsView extends StatelessWidget {
               icon: Icons.delete_forever_rounded,
               iconColor: cs.error,
               title: 'Clear All Local Data',
-              subtitle: 'Permanently deletes all locally stored sets',
-              enabled: vm.localSetCount > 0,
+              subtitle: 'Deletes your sets, body readings and day notes',
               onTap: () => _confirmClear(context, vm),
             ),
           ],
@@ -239,8 +238,8 @@ class SettingsView extends StatelessWidget {
       builder: (_) => AlertDialog(
         title: const Text('Clear all data?'),
         content: const Text(
-          'This will permanently delete all locally stored sets. '
-          'This cannot be undone.',
+          'This deletes every set, body reading, day note and exercise '
+          'setting on this phone. This cannot be undone.',
         ),
         actions: [
           TextButton(

@@ -36,8 +36,8 @@ class _OnboardingViewState extends State<OnboardingView> {
       iconColor: Colors.redAccent,
       title: 'Welcome to RepIQ',
       body:
-          'Your machine learning-powered lifting coach. Log workouts, get '
-          'smarter recommendations every session, and break through plateaus.',
+          'A lifting log that suggests your next session. It works from '
+          'clear training rules and your own history, on your phone only.',
     ),
     _OnboardingPage(
       icon: Icons.add_circle_outline,
@@ -59,11 +59,10 @@ class _OnboardingViewState extends State<OnboardingView> {
     _OnboardingPage(
       icon: Icons.trending_up,
       iconColor: Colors.greenAccent,
-      title: 'Machine Learning That Learns You',
+      title: 'Knows When to Push',
       body:
-          'Every session makes the recommendations smarter. '
-          'RepIQ tracks 1RM trends, detects plateaus, and tells you '
-          'exactly when to push and when to back off.',
+          'RepIQ follows your estimated 1RM, notices when a lift stalls, and '
+          'suggests when to add weight and when to back off.',
     ),
   ];
 

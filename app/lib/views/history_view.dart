@@ -6,6 +6,7 @@ import 'package:repiq/viewmodels/log_viewmodel.dart';
 import 'package:repiq/views/exercise_detail_view.dart';
 import 'package:repiq/views/log_view.dart';
 import 'package:repiq/views/widgets/app_card.dart';
+import 'package:repiq/views/widgets/delete_set.dart';
 import 'package:repiq/views/widgets/note_indicator.dart';
 
 /// Displays the full workout history grouped by date, then by exercise.
@@ -220,8 +221,7 @@ class ExerciseHistorySection extends StatelessWidget {
                     constraints: const BoxConstraints(),
                     visualDensity: VisualDensity.compact,
                     tooltip: 'Delete',
-                    onPressed: () =>
-                        context.read<LogViewModel>().deleteHistorySet(s),
+                    onPressed: () => deleteSetWithUndo(context, s),
                   ),
                 ],
               ),
