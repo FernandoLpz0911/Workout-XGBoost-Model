@@ -1,6 +1,6 @@
 # RepIQ — Machine Learning-Powered Strength Training Coach
 
-[![CI](https://github.com/FernandoLpz0911/workoutNeuralNetwork/actions/workflows/ci.yml/badge.svg)](https://github.com/FernandoLpz0911/workoutNeuralNetwork/actions/workflows/ci.yml)
+[![CI](https://github.com/FernandoLpz0911/Workout-XGBoost-Model/actions/workflows/ci.yml/badge.svg)](https://github.com/FernandoLpz0911/Workout-XGBoost-Model/actions/workflows/ci.yml)
 
 RepIQ is a privacy-first workout tracking system that gives lifters session-by-session weight and rep recommendations backed by a per-user XGBoost model. It ships as two independent components: a fully offline Flutter mobile app and a local-first Python/FastAPI backend that trains and serves personalized models from disk — no cloud account, no managed database, no external dependency required to run it.
 
@@ -54,8 +54,8 @@ Most training apps suggest generic progression rules. RepIQ learns your specific
 
 ```bash
 # 1. Clone the repository
-git clone <repo-url>
-cd workoutNeuralNetwork
+git clone https://github.com/FernandoLpz0911/Workout-XGBoost-Model.git
+cd Workout-XGBoost-Model
 
 # 2. Create and activate a virtual environment
 python -m venv workout_ai_env
@@ -148,6 +148,18 @@ curl -X DELETE http://localhost:8080/delete-user-data  -H "X-User-ID: my-local-u
 
 ---
 
+## Checking the Model
+
+```bash
+python evaluate.py my_fitnotes_export.csv
+```
+
+This trains on the older sessions, predicts the 1RM of the newest 20%, and prints the mean absolute error next to two rules that need no machine learning: "same as last session" and "last session plus the typical gain". If the model does not beat them on your history, the rules are the better predictor.
+
+<!-- TODO(Fernando): run this on your own export and add the real table here, even if the model loses. -->
+
+---
+
 ## Running the Tests
 
 ```bash
@@ -156,11 +168,12 @@ pip install -r requirements.txt pytest pytest-cov httpx
 pytest tests/ -v
 ```
 
-The full suite runs with 100% coverage and needs no external services — everything is local disk and in-process.
+The full suite needs no external services — everything is local disk and in-process.
 
 | File | Coverage |
 |---|---|
 | `tests/test_pipeline.py` | 1RM formulas, comment tagging, rolling slope, full `run_pipeline` path |
+| `tests/test_evaluate.py` | Time-based split, error of the model and of each simple rule |
 | `tests/test_api.py` | All endpoints, model cache, every `/recommend` decision branch |
 
 Flutter tests:
@@ -177,9 +190,10 @@ CI (`.github/workflows/ci.yml`) enforces `ruff format`/`ruff check` and pytest f
 ## Project Structure
 
 ```
-workoutNeuralNetwork/
+Workout-XGBoost-Model/
 ├── api.py              # FastAPI application — all endpoints and recommendation logic
 ├── pipeline.py         # ML pipeline: CSV parsing, feature engineering, XGBoost training
+├── evaluate.py         # Compares the model with simple rules on held-out sessions
 ├── requirements.txt    # Python dependencies
 ├── Dockerfile          # Local container image
 ├── pyproject.toml      # ruff (lint/format) + pytest configuration
