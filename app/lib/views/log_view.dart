@@ -207,7 +207,7 @@ class _ExerciseDetailPage extends StatefulWidget {
 
 class _ExerciseDetailPageState extends State<_ExerciseDetailPage> {
   double _weight = 0;
-  int _reps = 0;
+  int _reps = 8;
   final _distCtrl = TextEditingController();
   final _durCtrl = TextEditingController();
   String _distUnit = 'mi';
@@ -216,11 +216,19 @@ class _ExerciseDetailPageState extends State<_ExerciseDetailPage> {
 
   void _maybeInit(SessionExercise ex) {
     if (_initialized) return;
-    _initialized = true;
+    // The suggestion is worked out in the background and can arrive after the
+    // page opens, so wait for it unless the user has already typed a value.
     final rec = ex.recommendation;
-    _weight = rec?.targetWeight ?? 0.0;
-    _reps = rec?.targetReps ?? 8;
+    if (rec == null) return;
+    _initialized = true;
+    _weight = rec.targetWeight;
+    _reps = rec.targetReps;
   }
+
+  void _edit(VoidCallback change) => setState(() {
+    _initialized = true;
+    change();
+  });
 
   @override
   void dispose() {
@@ -431,12 +439,12 @@ class _ExerciseDetailPageState extends State<_ExerciseDetailPage> {
     _StepperRow(
       label: 'WEIGHT (${units.label.toUpperCase()})',
       value: units.toDisplay(_weight).toStringAsFixed(1),
-      onDecrement: () => setState(
+      onDecrement: () => _edit(
         () => _weight = units.toLbs(
           (units.toDisplay(_weight) - units.step).clamp(0, 99999),
         ),
       ),
-      onIncrement: () => setState(
+      onIncrement: () => _edit(
         () => _weight = units.toLbs(units.toDisplay(_weight) + units.step),
       ),
       onTap: () => _editValue(
@@ -444,21 +452,21 @@ class _ExerciseDetailPageState extends State<_ExerciseDetailPage> {
         label: 'Weight (${units.label})',
         initial: units.toDisplay(_weight).toStringAsFixed(1),
         isDecimal: true,
-        onConfirm: (v) => setState(() => _weight = units.toLbs(v)),
+        onConfirm: (v) => _edit(() => _weight = units.toLbs(v)),
       ),
     ),
     const SizedBox(height: 20),
     _StepperRow(
       label: 'REPS',
       value: _reps.toString(),
-      onDecrement: () => setState(() => _reps = (_reps - 1).clamp(0, 999)),
-      onIncrement: () => setState(() => _reps++),
+      onDecrement: () => _edit(() => _reps = (_reps - 1).clamp(0, 999)),
+      onIncrement: () => _edit(() => _reps++),
       onTap: () => _editValue(
         context,
         label: 'Reps',
         initial: _reps.toString(),
         isDecimal: false,
-        onConfirm: (v) => setState(() => _reps = v.toInt()),
+        onConfirm: (v) => _edit(() => _reps = v.toInt()),
       ),
     ),
   ];
@@ -641,6 +649,7 @@ class _SetRow extends StatelessWidget {
             onPressed: onDelete,
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(),
+            tooltip: 'Delete',
           ),
         ],
       ),

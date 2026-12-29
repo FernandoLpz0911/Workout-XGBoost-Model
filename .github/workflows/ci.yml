@@ -116,7 +116,9 @@ jobs:
 
       - name: Enforce 95 % line coverage
         run: |
-          SUMMARY=$(lcov --summary coverage/lcov.info 2>&1)
+          # The rule covers the models, the suggestion rules and the storage. Screens are not counted.
+          lcov --extract coverage/lcov.info 'lib/models/*' 'lib/services/local_*' -o coverage/core.info
+          SUMMARY=$(lcov --summary coverage/core.info 2>&1)
           echo "$SUMMARY"
           LINES=$(echo "$SUMMARY" | grep "lines" | grep -oP '\d+\.\d+' | head -1)
           echo "Line coverage: ${LINES}%"

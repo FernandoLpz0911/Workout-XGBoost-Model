@@ -85,7 +85,8 @@ pip install pytest pytest-cov httpx
 pytest
 ```
 
-CI also checks formatting and lint, and runs the Flutter tests with a minimum of 95% line coverage.
+CI also checks formatting and lint, and runs the Flutter tests. The models, the suggestion rules and the
+storage code need at least 95% line coverage. Of the screens, only the logging screen has tests so far.
 
 ## Layout
 

@@ -405,6 +405,63 @@ void main() {
     });
   });
 
+  group('equal sets on the same day', () {
+    WorkoutSet at(int minute, {double weight = 135}) =>
+        strengthSet(date: DateTime(2026, 1, 1, 10, minute), weight: weight);
+    Future<List<int>> minutes() async => [
+      for (final s in await storage.loadAll()) s.date.minute,
+    ];
+
+    setUp(() async {
+      for (final minute in [0, 5, 10]) {
+        await storage.addSet(at(minute));
+      }
+    });
+
+    test('are all kept when logged one by one', () async {
+      expect(await minutes(), [0, 5, 10]);
+    });
+
+    test('are deleted one at a time, and it is the right one', () async {
+      await storage.deleteSet(at(0));
+      expect(await minutes(), [5, 10]);
+      await storage.deleteSet(at(10));
+      expect(await minutes(), [5]);
+      await storage.deleteSet(at(5));
+      expect(await minutes(), isEmpty);
+    });
+
+    test('are not lost when an edit makes two sets equal', () async {
+      await storage.addSet(at(15, weight: 140));
+      await storage.updateSet(at(15, weight: 140), at(15));
+      expect(await minutes(), [0, 5, 10, 15]);
+    });
+
+    test('can be cardio, where weight and reps are not used', () async {
+      final lap = WorkoutSet(
+        date: DateTime(2026, 1, 2),
+        exercise: 'Cycling',
+        category: 'Cardio',
+        distance: 5,
+        distanceUnit: 'mi',
+        duration: '0:20:00',
+      );
+      await storage.addSet(lap);
+      await storage.addSet(lap);
+      expect(await storage.count(), 5);
+      await storage.deleteSet(lap);
+      await storage.deleteSet(lap);
+      expect(await storage.count(), 3);
+    });
+
+    test('are not added again by importing the exported file', () async {
+      await storage.deleteSet(at(0));
+      final csv = utf8.decode(await storage.exportAsCsvBytes());
+      expect(await storage.importFromCsvText(csv), 0);
+      expect(await storage.count(), 2);
+    });
+  });
+
   group('updateSet', () {
     test('replaces old set values with updated values', () async {
       final original = strengthSet();

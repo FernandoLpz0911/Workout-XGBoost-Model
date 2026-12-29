@@ -92,7 +92,7 @@ class SessionExercise {
 /// through [LocalStorageService]; recommendations are computed via
 /// [LocalRecommendationEngine] in a [compute] isolate.
 class LogViewModel extends ChangeNotifier with WidgetsBindingObserver {
-  final _storage = LocalStorageService();
+  final LocalStorageService _storage;
 
   Map<String, List<String>> exerciseDict = {};
   bool isDictLoading = true;
@@ -234,7 +234,8 @@ class LogViewModel extends ChangeNotifier with WidgetsBindingObserver {
     'Back Extension',
   };
 
-  LogViewModel() {
+  LogViewModel({LocalStorageService? storage})
+    : _storage = storage ?? LocalStorageService() {
     WidgetsBinding.instance.addObserver(this);
     _initialize();
   }
@@ -554,7 +555,7 @@ class LogViewModel extends ChangeNotifier with WidgetsBindingObserver {
     _invalidateHistoryCache();
     localSetCount++;
     notifyListeners();
-    _storage.appendSets([set]);
+    _storage.addSet(set);
     _scheduleReminderIfNeeded();
   }
 
@@ -568,11 +569,7 @@ class LogViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
   void removeSet(int exerciseIndex, int setIndex) {
     final set = session[exerciseIndex].sets.removeAt(setIndex);
-    history.removeWhere(
-      (s) =>
-          s.date.millisecondsSinceEpoch == set.date.millisecondsSinceEpoch &&
-          s.exercise == set.exercise,
-    );
+    history.remove(set);
     _invalidateHistoryCache();
     localSetCount--;
     notifyListeners();
@@ -633,11 +630,7 @@ class LogViewModel extends ChangeNotifier with WidgetsBindingObserver {
     final sets = List<WorkoutSet>.from(session[index].sets);
     session.removeAt(index);
     for (final s in sets) {
-      history.removeWhere(
-        (h) =>
-            h.date.millisecondsSinceEpoch == s.date.millisecondsSinceEpoch &&
-            h.exercise == s.exercise,
-      );
+      history.remove(s);
       _storage.deleteSet(s);
     }
     _invalidateHistoryCache();

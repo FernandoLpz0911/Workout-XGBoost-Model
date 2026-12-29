@@ -149,31 +149,84 @@ class LocalStorageService {
     _db = null;
   }
 
-  /// O(1) delete using the fingerprint primary key.
-  Future<void> deleteSet(WorkoutSet target) async {
+  /// Saves one set the user just logged. Unlike [appendSets], a set equal to
+  /// one already stored that day is kept, since 3 x 8 at one weight is normal.
+  Future<void> addSet(WorkoutSet set) async {
     final db = await _database;
-    await db.delete(
-      'sets',
-      where: 'fingerprint = ?',
-      whereArgs: [fingerprintFor(target)],
-    );
+    await db.transaction((txn) => _insert(txn, set));
   }
 
-  /// O(1) update: delete old row by fingerprint, insert updated row.
+  Future<void> deleteSet(WorkoutSet target) async {
+    final db = await _database;
+    await db.transaction((txn) => _delete(txn, target));
+  }
+
   Future<void> updateSet(WorkoutSet old, WorkoutSet updated) async {
     final db = await _database;
     await db.transaction((txn) async {
-      await txn.delete(
-        'sets',
-        where: 'fingerprint = ?',
-        whereArgs: [fingerprintFor(old)],
-      );
-      await txn.insert(
-        'sets',
-        _setToRow(updated),
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
+      await _delete(txn, old);
+      await _insert(txn, updated);
     });
+  }
+
+  /// Rows that share a fingerprint apart from its "dup" suffix, in suffix order.
+  static Future<List<Map<String, Object?>>> _equalRows(
+    Transaction txn,
+    WorkoutSet s,
+  ) {
+    final values = <String, Object?>{
+      'substr(date_iso, 1, 10)': s.date.toIso8601String().substring(0, 10),
+      'exercise': s.exercise,
+      'category': s.category,
+      'weight': s.weight,
+      'reps': s.reps,
+      'distance': s.distance,
+      'distance_unit': s.distanceUnit,
+      'duration': s.duration,
+      'comment': s.comment,
+    };
+    return txn.query(
+      'sets',
+      columns: ['fingerprint', 'date_iso'],
+      // sqflite does not accept null as an argument.
+      where: [
+        for (final e in values.entries)
+          e.value == null ? '${e.key} IS NULL' : '${e.key} = ?',
+      ].join(' AND '),
+      whereArgs: [...values.values.nonNulls],
+      orderBy: 'length(fingerprint), fingerprint',
+    );
+  }
+
+  static Future<void> _insert(Transaction txn, WorkoutSet s) async {
+    final taken = {for (final r in await _equalRows(txn, s)) r['fingerprint']};
+    var n = 0;
+    while (taken.contains(fingerprintFor(s, occurrence: n))) {
+      n++;
+    }
+    await txn.insert('sets', _setToRow(s, occurrence: n));
+  }
+
+  /// Deletes the row logged at the same time as [s], or the last equal one.
+  /// The last equal row then takes over the freed fingerprint, so there is
+  /// never a gap that would let a CSV import add the set a second time.
+  static Future<void> _delete(Transaction txn, WorkoutSet s) async {
+    final equal = await _equalRows(txn, s);
+    if (equal.isEmpty) return;
+    final last = equal.last['fingerprint'];
+    final target = equal.firstWhere(
+      (r) => r['date_iso'] == s.date.toIso8601String(),
+      orElse: () => equal.last,
+    )['fingerprint'];
+    await txn.delete('sets', where: 'fingerprint = ?', whereArgs: [target]);
+    if (target != last) {
+      await txn.update(
+        'sets',
+        {'fingerprint': target},
+        where: 'fingerprint = ?',
+        whereArgs: [last],
+      );
+    }
   }
 
   Future<Uint8List> exportAsCsvBytes() async {
