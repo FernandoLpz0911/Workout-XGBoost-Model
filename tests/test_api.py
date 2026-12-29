@@ -157,6 +157,10 @@ class TestTrainEndpoint:
         )
         assert response.status_code == 409
 
+    def test_other_websites_cannot_read_the_api(self):
+        response = client.get("/train/status", headers={"Origin": "https://example.com"})
+        assert "access-control-allow-origin" not in response.headers
+
     def test_oversized_releases_slot(self):
         """Slot must be released even when the size check fails."""
         oversized = b"x" * (api._MAX_CSV_BYTES + 1)

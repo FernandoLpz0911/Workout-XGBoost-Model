@@ -37,7 +37,7 @@ cases in `shared/suggestion_cases.json`, so changing one copy alone fails CI.
 
 ## Run the API
 
-Needs Python 3.10 or newer.
+Needs Python 3.12 or 3.13. The API has no login, so run it only on your own computer.
 
 ```bash
 git clone https://github.com/FernandoLpz0911/Workout-XGBoost-Model.git
@@ -51,7 +51,7 @@ Or with Docker, keeping trained models between restarts:
 
 ```bash
 docker build -t repiq-api .
-docker run -p 8080:8080 -v repiq-data:/app/models repiq-api
+docker run -p 127.0.0.1:8080:8080 -v repiq-data:/app/models repiq-api
 ```
 
 Train on a CSV exported from the FitNotes app, then ask for a suggestion:

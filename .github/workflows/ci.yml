@@ -48,7 +48,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-minor: ["10", "12"]
+        python-minor: ["12", "13"]
 
     steps:
       - uses: actions/checkout@v4

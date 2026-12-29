@@ -30,21 +30,14 @@ from fastapi import (
     HTTPException,
     UploadFile,
 )
-from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from pipeline import run_pipeline
 from rules import Session, slope, suggest
 
+# There is no login, so this is for one's own computer. Without CORS headers a browser does
+# not let other websites read from it.
 app = FastAPI(title="Workout ML API")
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=False,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
 
 # Local directory where per-user model artifacts are stored.
 # Override with MODEL_DIR env var (e.g. for Docker volumes).
@@ -205,6 +198,12 @@ async def train_model(
     if not file.filename.endswith(".csv"):
         raise HTTPException(400, "Only CSV files are allowed.")
 
+    if (file.size or 0) > _MAX_CSV_BYTES:
+        raise HTTPException(
+            413,
+            f"File too large. Maximum size is {_MAX_CSV_BYTES // (1024 * 1024)} MB.",
+        )
+
     if not _claim_training_slot(uid):
         raise HTTPException(409, "Training already in progress for this account.")
 
@@ -213,13 +212,6 @@ async def train_model(
     except OSError as exc:
         _release_training_slot(uid)
         raise HTTPException(400, "Failed to read uploaded file.") from exc
-
-    if len(csv_bytes) > _MAX_CSV_BYTES:
-        _release_training_slot(uid)
-        raise HTTPException(
-            413,
-            f"File too large. Maximum size is {_MAX_CSV_BYTES // (1024 * 1024)} MB.",
-        )
 
     background_tasks.add_task(_run_train, uid, csv_bytes)
     return {"message": "Training started."}
