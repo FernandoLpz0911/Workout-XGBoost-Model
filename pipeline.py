@@ -6,38 +6,13 @@ import numpy as np
 import pandas as pd
 import xgboost as xgb
 
-
-def calculate_hybrid_1rm(weight: float, reps: int) -> float:
-    """Estimate 1RM using the formula that's most accurate for the rep range.
-
-    The relationship between reps-to-failure and 1RM is non-linear, so a
-    single formula performs poorly across all rep ranges. Three formulas
-    are blended by range:
-
-    - Brzycki  (1-6 reps): derived from powerlifting data; accurate for
-      heavy, low-rep work where percentage-of-1RM is high.
-    - Epley    (7-11 reps): general-purpose formula; good mid-range fit.
-    - Mayhew   (12+ reps): exponential decay prevents wild extrapolation
-      when reps approach muscular endurance territory.
-    """
-    if reps <= 0:
-        return 0
-    if reps <= 6:
-        # CAUTION: denominator (1.0278 - 0.0278 * reps) reaches zero at ~37 reps,
-        # but this branch only runs for reps 1-6 so division-by-zero is impossible.
-        return weight / (1.0278 - 0.0278 * reps)
-    if reps <= 11:
-        return weight * (1 + 0.0333 * reps)
-    # Mayhew: as reps -> ∞, the exponential term vanishes and the formula
-    # plateaus near (100 * weight) / 52.2, acting as a natural upper bound.
-    return (100 * weight) / (52.2 + 41.9 * np.exp(-0.055 * reps))
-
+from rules import one_rep_max
 
 # Compiled once at module level: these patterns run across every row in the
 # CSV, so avoiding re-compilation per row matters on large datasets.
 _FORM_ISSUE_RE = re.compile(
     r"did it wrong|wrong|unsure|too heavy|failed|couldn't"
-    r"|can't complete|sloppy|lost balance|form is\s*(off|weird|bad)"
+    r"|can't complete|sloppy|lost balance|form (?:is|was)\s*(off|weird|bad)"
     r"|feeling tricep|feeling arm|injury",
     re.IGNORECASE,
 )
@@ -48,6 +23,8 @@ _FATIGUE_RE = re.compile(
 )
 _DROP_SET_RE = re.compile(r"drop\s*set|no rest", re.IGNORECASE)
 _WARMUP_RE = re.compile(r"warm[\s-]?up", re.IGNORECASE)
+
+KG_PER_LB = 0.45359237
 
 # Only weight-and-reps categories produce valid 1RM estimates.
 # Cardio uses distance/duration; Passive logs recovery, both are excluded.
@@ -67,6 +44,23 @@ STRENGTH_CATEGORIES = {
 }
 
 
+# "not tired today" is not a report of being tired, but "not bad, tired" is.
+_NEGATION_RE = re.compile(r"\b(?:not|no|nothing|wasn't|didn't|without)\s[^,.;]*$", re.IGNORECASE)
+_NEGATION_REACH = 20  # characters before the keyword
+
+
+def _reports(pattern: re.Pattern, comment: str) -> bool:
+    """True if the comment has a keyword that is not negated just before it."""
+    for match in pattern.finditer(comment):
+        if match[0].lower().startswith(("couldn't", "can't")):
+            return True
+        if not _NEGATION_RE.search(
+            comment[max(0, match.start() - _NEGATION_REACH) : match.start()]
+        ):
+            return True
+    return False
+
+
 def _tag_comment(comment) -> tuple:
     """Classify a free-text set note into four binary flags.
 
@@ -77,8 +71,8 @@ def _tag_comment(comment) -> tuple:
     if pd.isna(comment) or not str(comment).strip():
         return 0, 0, False, False
     return (
-        int(bool(_FORM_ISSUE_RE.search(comment))),
-        int(bool(_FATIGUE_RE.search(comment))),
+        int(_reports(_FORM_ISSUE_RE, comment)),
+        int(_reports(_FATIGUE_RE, comment)),
         bool(_DROP_SET_RE.search(comment)),
         bool(_WARMUP_RE.search(comment)),
     )
@@ -132,8 +126,12 @@ def build_features(uploaded_file) -> tuple:
 
     # errors="coerce" turns non-numeric strings (e.g. "N/A", "--") into NaN
     # so they're cleanly dropped by dropna rather than crashing later arithmetic.
-    df["Weight"] = pd.to_numeric(df["Weight"], errors="coerce")
+    df["Weight"] = pd.to_numeric(df["Weight"], errors="coerce").astype(float)
     df["Reps"] = pd.to_numeric(df["Reps"], errors="coerce")
+    # The app stores and compares everything in lbs, but FitNotes exports kg for metric users.
+    if "Weight Unit" in df.columns:
+        in_kg = df["Weight Unit"].astype(str).str.strip().str.lower().str.startswith("kg")
+        df.loc[in_kg, "Weight"] = df.loc[in_kg, "Weight"] / KG_PER_LB
     df = df.dropna(subset=["Weight", "Reps"]).copy()
     df["Date"] = pd.to_datetime(df["Date"])
 
@@ -143,6 +141,8 @@ def build_features(uploaded_file) -> tuple:
             "Log at least 10 sets across multiple sessions before retraining."
         )
 
+    if "Comment" not in df:
+        df["Comment"] = None
     comment_tags = df["Comment"].apply(_tag_comment)
     df[["Form_Issue", "Fatigue_Flag", "Is_Drop_Set", "Is_Warmup"]] = pd.DataFrame(
         comment_tags.tolist(), index=df.index
@@ -166,7 +166,7 @@ def build_features(uploaded_file) -> tuple:
         )
 
     working_sets["Estimated_1RM"] = working_sets.apply(
-        lambda row: calculate_hybrid_1rm(row["Weight"], int(row["Reps"])), axis=1
+        lambda row: one_rep_max(row["Weight"], int(row["Reps"])), axis=1
     )
 
     def _rep_consistency_ratio(rep_counts):
@@ -188,6 +188,25 @@ def build_features(uploaded_file) -> tuple:
         )
         .reset_index()
     )
+
+    # The suggestion rules work from the weight most sets were done at, so one heavy
+    # single on top of lighter sets does not become the weight to repeat.
+    counts = (
+        working_sets.groupby(["Date", "Exercise", "Category", "Weight"])["Reps"]
+        .agg(["count", "mean", "min"])
+        .reset_index()
+        .sort_values(["count", "Weight"])
+        .drop_duplicates(["Date", "Exercise", "Category"], keep="last")
+        .rename(
+            columns={
+                "Weight": "Work_Weight",
+                "count": "Work_Sets",
+                "mean": "Work_Avg_Reps",
+                "min": "Work_Min_Reps",
+            }
+        )
+    )
+    session_summary = session_summary.merge(counts, on=["Date", "Exercise", "Category"])
 
     session_summary["Volume_Load"] = (
         session_summary["Sets"] * session_summary["Avg_Reps"] * session_summary["Max_Weight"]
@@ -226,6 +245,10 @@ def build_features(uploaded_file) -> tuple:
     leaky_columns = [
         "Date",
         "Max_Weight",
+        "Work_Weight",
+        "Work_Sets",
+        "Work_Avg_Reps",
+        "Work_Min_Reps",
         "Session_Max_1RM",
         "Sets",
         "Avg_Reps",

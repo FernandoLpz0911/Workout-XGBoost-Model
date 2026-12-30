@@ -11,6 +11,7 @@ import 'package:repiq/views/calendar_view.dart';
 import 'package:repiq/views/history_view.dart';
 import 'package:repiq/views/log_view.dart';
 import 'package:repiq/views/onboarding_view.dart';
+import 'package:repiq/views/open_failed_view.dart';
 import 'package:repiq/views/progress_view.dart';
 import 'package:repiq/views/settings_view.dart';
 import 'package:repiq/views/widgets/day_metadata_dialogs.dart';
@@ -35,10 +36,13 @@ class WorkoutApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => LogViewModel()),
         ChangeNotifierProvider(create: (_) => RestTimer()),
         ChangeNotifierProvider(create: (_) => ThemeController()),
         ChangeNotifierProvider(create: (_) => UnitsController()),
+        ChangeNotifierProxyProvider<UnitsController, LogViewModel>(
+          create: (_) => LogViewModel(),
+          update: (_, units, vm) => vm!..usePlate(units.stepLbs),
+        ),
       ],
       child: Consumer<ThemeController>(
         builder: (context, themeController, _) => MaterialApp(
@@ -170,7 +174,9 @@ class _AppShellState extends State<_AppShell> {
           const SizedBox(width: 8),
         ],
       ),
-      body: IndexedStack(index: _index, children: _pages),
+      body: context.select<LogViewModel, bool>((vm) => vm.failedToOpen)
+          ? OpenFailedView(onRetry: context.read<LogViewModel>().open)
+          : IndexedStack(index: _index, children: _pages),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
         onDestinationSelected: (i) => setState(() => _index = i),
@@ -297,7 +303,10 @@ class _TimerSheet extends StatelessWidget {
                 const SizedBox(height: 8),
                 Text(
                   '${timer.totalSeconds}s total',
-                  style: const TextStyle(color: Colors.grey, fontSize: 13),
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    fontSize: 13,
+                  ),
                 ),
                 const SizedBox(height: 12),
                 const Divider(height: 1),
@@ -327,7 +336,7 @@ class _TimerSheet extends StatelessWidget {
                         letterSpacing: 0.8,
                         fontWeight: FontWeight.w500,
                         color: timer.soundEnabled
-                            ? Colors.grey
+                            ? Theme.of(context).colorScheme.onSurfaceVariant
                             : Colors.grey[700],
                       ),
                     ),

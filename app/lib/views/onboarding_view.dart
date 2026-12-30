@@ -36,8 +36,8 @@ class _OnboardingViewState extends State<OnboardingView> {
       iconColor: Colors.redAccent,
       title: 'Welcome to RepIQ',
       body:
-          'Your machine learning-powered lifting coach. Log workouts, get '
-          'smarter recommendations every session, and break through plateaus.',
+          'A lifting log that suggests your next session. It works from '
+          'clear training rules and your own history, on your phone only.',
     ),
     _OnboardingPage(
       icon: Icons.add_circle_outline,
@@ -59,11 +59,10 @@ class _OnboardingViewState extends State<OnboardingView> {
     _OnboardingPage(
       icon: Icons.trending_up,
       iconColor: Colors.greenAccent,
-      title: 'Machine Learning That Learns You',
+      title: 'Knows When to Push',
       body:
-          'Every session makes the recommendations smarter. '
-          'RepIQ tracks 1RM trends, detects plateaus, and tells you '
-          'exactly when to push and when to back off.',
+          'RepIQ follows your estimated 1RM, notices when a lift stalls, and '
+          'suggests when to add weight and when to back off.',
     ),
   ];
 
@@ -101,7 +100,12 @@ class _OnboardingViewState extends State<OnboardingView> {
               alignment: Alignment.centerRight,
               child: TextButton(
                 onPressed: _finish,
-                child: const Text('Skip', style: TextStyle(color: Colors.grey)),
+                child: Text(
+                  'Skip',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
               ),
             ),
             Expanded(
@@ -189,9 +193,9 @@ class _OnboardingPage extends StatelessWidget {
           const SizedBox(height: 16),
           Text(
             body,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 15,
-              color: Colors.grey,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
               height: 1.6,
             ),
             textAlign: TextAlign.center,

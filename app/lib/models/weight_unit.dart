@@ -11,4 +11,10 @@ double lbsToDisplay(double lbs, WeightUnit unit) =>
 double displayToLbs(double value, WeightUnit unit) =>
     unit == WeightUnit.kg ? value / kgPerLb : value;
 
+/// The number only, without needless zeros: "135", "137.5", "61.25".
+String formatWeight(double lbs, WeightUnit unit) => lbsToDisplay(
+  lbs,
+  unit,
+).toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+
 String weightUnitLabel(WeightUnit unit) => unit == WeightUnit.kg ? 'kg' : 'lbs';

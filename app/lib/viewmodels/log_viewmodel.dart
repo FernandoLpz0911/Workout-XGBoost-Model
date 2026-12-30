@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -6,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:repiq/models/day_metadata.dart';
 import 'package:repiq/models/recommendation_models.dart';
 import 'package:repiq/models/workout_set.dart';
+import 'package:repiq/services/local_backup.dart';
 import 'package:repiq/services/local_recommendation_engine.dart';
 import 'package:repiq/services/local_storage_service.dart';
 import 'package:repiq/services/notification_service.dart';
@@ -15,18 +17,18 @@ export '../models/recommendation_models.dart'
 
 class _RecParams {
   final String exercise;
-  final String category;
   final List<Map<String, dynamic>> setsJson;
   final String mode;
   final String algorithm;
   final int cycleStart;
+  final double plate;
   const _RecParams(
     this.exercise,
-    this.category,
     this.setsJson,
     this.mode,
     this.algorithm,
     this.cycleStart,
+    this.plate,
   );
 }
 
@@ -34,7 +36,6 @@ Recommendation _computeRec(_RecParams p) {
   final sets = p.setsJson.map(WorkoutSet.fromJson).toList();
   return LocalRecommendationEngine.recommend(
     exercise: p.exercise,
-    category: p.category,
     allHistory: sets,
     mode: p.mode == 'strength'
         ? TrainingMode.strength
@@ -43,6 +44,7 @@ Recommendation _computeRec(_RecParams p) {
         ? ProgressionAlgorithm.plateauBreaker
         : ProgressionAlgorithm.standard,
     plateauBreakerCycleStart: p.cycleStart,
+    plate: p.plate,
   );
 }
 
@@ -73,8 +75,6 @@ class SessionExercise {
 
   String? recError;
 
-  String? lastSessionSummary;
-
   final List<WorkoutSet> sets = [];
 
   SessionExercise({
@@ -92,7 +92,7 @@ class SessionExercise {
 /// through [LocalStorageService]; recommendations are computed via
 /// [LocalRecommendationEngine] in a [compute] isolate.
 class LogViewModel extends ChangeNotifier with WidgetsBindingObserver {
-  final _storage = LocalStorageService();
+  final LocalStorageService _storage;
 
   Map<String, List<String>> exerciseDict = {};
   bool isDictLoading = true;
@@ -103,10 +103,9 @@ class LogViewModel extends ChangeNotifier with WidgetsBindingObserver {
   bool isHistoryLoading = false;
 
   bool isImporting = false;
-  bool isExporting = false;
-  bool isDeleting = false;
 
-  String? lastActionMessage;
+  /// What the last import, export or restore did, shown in Settings.
+  ({String text, bool failed})? lastAction;
 
   int localSetCount = 0;
 
@@ -125,6 +124,9 @@ class LogViewModel extends ChangeNotifier with WidgetsBindingObserver {
   SharedPreferences? _prefs;
 
   Map<String, List<WorkoutSet>>? _historyByDateCache;
+
+  /// The day [session] belongs to.
+  String _sessionDay = '';
 
   static const _presetExercises = <String, List<String>>{
     'Back': [
@@ -234,9 +236,10 @@ class LogViewModel extends ChangeNotifier with WidgetsBindingObserver {
     'Back Extension',
   };
 
-  LogViewModel() {
+  LogViewModel({LocalStorageService? storage})
+    : _storage = storage ?? LocalStorageService() {
     WidgetsBinding.instance.addObserver(this);
-    _initialize();
+    open();
   }
 
   TrainingMode trainingModeFor(String exercise) =>
@@ -276,19 +279,29 @@ class LogViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
   void _invalidateHistoryCache() => _historyByDateCache = null;
 
-  Future<void> _initialize() async {
+  /// True when the database could not be opened. Nothing is deleted then, and
+  /// [open] can be tried again.
+  bool failedToOpen = false;
+
+  Future<void> open() async {
     isDictLoading = true;
+    failedToOpen = false;
     notifyListeners();
-    _prefs = await SharedPreferences.getInstance();
-    await _loadHistory();
-    await _loadTrainingModes();
-    await _loadProgressionAlgorithms();
-    await _loadPlateauBreakerCycleStart();
-    await _seedPlateauBreakerAlgorithmsIfNeeded();
-    await _loadDayMetadata();
-    _rebuildDict();
-    _loadTodaySession();
-    isDictLoading = false;
+    try {
+      _prefs = await SharedPreferences.getInstance();
+      await _loadHistory();
+      await _loadTrainingModes();
+      await _loadProgressionAlgorithms();
+      await _loadPlateauBreakerCycleStart();
+      await _seedPlateauBreakerAlgorithmsIfNeeded();
+      await _loadDayMetadata();
+      _rebuildDict();
+      _loadTodaySession();
+      isDictLoading = false;
+    } catch (e) {
+      debugPrint('Could not open the database: $e');
+      failedToOpen = true;
+    }
     notifyListeners();
   }
 
@@ -374,24 +387,18 @@ class LogViewModel extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> _loadDayMetadata() async {
-    final raw = await _storage.loadDayMetadata();
-    _dayMetadata = raw.map((k, v) => MapEntry(k, DayMetadata.fromJson(v)));
+    _dayMetadata = await _storage.loadDayMetadata();
   }
 
   DayMetadata dayMetadataFor(String dateKey) =>
       _dayMetadata[dateKey] ?? const DayMetadata();
 
-  void setDayMetadata(String dateKey, DayMetadata meta) {
-    if (meta.isEmpty) {
-      _dayMetadata.remove(dateKey);
-    } else {
-      _dayMetadata[dateKey] = meta;
-    }
-    _storage.saveDayMetadata(
-      _dayMetadata.map((k, v) => MapEntry(k, v.toJson())),
-    );
-    notifyListeners();
-  }
+  Future<bool> setDayMetadata(String dateKey, DayMetadata meta) => _write(
+    () => _storage.saveDayMetadata(dateKey, meta),
+    (_) => meta.isEmpty
+        ? _dayMetadata.remove(dateKey)
+        : _dayMetadata[dateKey] = meta,
+  );
 
   void _rebuildDict() {
     final map = <String, Set<String>>{};
@@ -403,9 +410,26 @@ class LogViewModel extends ChangeNotifier with WidgetsBindingObserver {
     );
   }
 
-  void _loadTodaySession() {
+  /// The app can stay open for days, so yesterday's workout is put away the
+  /// next time it is opened. A workout that runs past midnight is left alone.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) startNewDayIfNeeded(DateTime.now());
+  }
+
+  void startNewDayIfNeeded(DateTime now) {
+    if (isDictLoading || _sessionDay == _fmtDate(now)) return;
+    final stillTraining = session.any(
+      (ex) => ex.sets.any((s) => now.difference(s.date).inHours < 3),
+    );
+    if (stillTraining) return;
+    _loadTodaySession(now);
+    notifyListeners();
+  }
+
+  void _loadTodaySession([DateTime? now]) {
     session.clear();
-    final today = _fmtDate(DateTime.now());
+    final today = _sessionDay = _fmtDate(now ?? DateTime.now());
     final todaySets = history.where((s) => _fmtDate(s.date) == today).toList()
       ..sort((a, b) => a.date.compareTo(b.date));
 
@@ -471,76 +495,73 @@ class LogViewModel extends ChangeNotifier with WidgetsBindingObserver {
     await prefs.setStringList(_sessionOrderKey, order);
   }
 
+  double _plate = 2.5;
+
+  /// The smallest weight step in lbs. It can change while a workout is open.
+  void usePlate(double lbs) {
+    if (lbs == _plate) return;
+    _plate = lbs;
+    session.forEach(_applyRec);
+  }
+
   void _applyRec(SessionExercise ex) {
-    if (exerciseTypeOf(ex.category) == ExerciseType.strength) {
-      final params = _RecParams(
-        ex.exercise,
-        ex.category,
-        history
-            .where((s) => s.exercise == ex.exercise)
-            .map((s) => s.toJson())
-            .toList(),
-        ex.trainingMode.name,
-        ex.progressionAlgorithm.name,
-        plateauBreakerCycleStartFor(ex.exercise),
-      );
-      compute(_computeRec, params)
-          .then((rec) {
-            if (!hasListeners) return;
-            ex.recommendation = rec;
-            notifyListeners();
-          })
-          .catchError((_) {
-            if (!hasListeners) return;
-            ex.recError = 'Could not compute recommendation.';
-            notifyListeners();
-          });
-    } else {
-      ex.lastSessionSummary = _lastSessionSummary(ex.exercise, ex.category);
-    }
+    if (exerciseTypeOf(ex.category) != ExerciseType.strength) return;
+    final params = _RecParams(
+      ex.exercise,
+      history
+          .where((s) => s.exercise == ex.exercise)
+          .map((s) => s.toJson())
+          .toList(),
+      ex.trainingMode.name,
+      ex.progressionAlgorithm.name,
+      plateauBreakerCycleStartFor(ex.exercise),
+      _plate,
+    );
+    compute(_computeRec, params)
+        .then((rec) {
+          if (!hasListeners) return;
+          ex.recommendation = rec;
+          notifyListeners();
+        })
+        .catchError((_) {
+          if (!hasListeners) return;
+          ex.recError = 'Could not compute recommendation.';
+          notifyListeners();
+        });
   }
 
-  String _lastSessionSummary(String exercise, String category) {
-    final sets = history.where((s) => s.exercise == exercise).toList()
-      ..sort((a, b) => b.date.compareTo(a.date));
-    if (sets.isEmpty) return '';
-    final lastDate = _fmtDate(sets.first.date);
-    final lastSets = sets.where((s) => _fmtDate(s.date) == lastDate).toList();
-    if (exerciseTypeOf(category) == ExerciseType.cardio) {
-      final totalDist = lastSets.fold(
-        0.0,
-        (acc, s) => acc + (s.distance ?? 0.0),
-      );
-      final unit = lastSets.first.distanceUnit ?? 'mi';
-      return '${lastSets.length} lap${lastSets.length == 1 ? '' : 's'} · '
-          '${totalDist.toStringAsFixed(2)} $unit';
-    }
-    final dur = lastSets.first.duration;
-    return dur != null ? 'Last session: $dur' : '';
+  /// The sets of [exercise] on the last day before today, oldest first.
+  List<WorkoutSet> lastTime(String exercise) {
+    final earlier = history
+        .where((s) => s.exercise == exercise && _fmtDate(s.date) != _sessionDay)
+        .toList();
+    if (earlier.isEmpty) return [];
+    final day = _fmtDate(earlier.first.date);
+    return earlier.where((s) => _fmtDate(s.date) == day).toList()
+      ..sort((a, b) => a.date.compareTo(b.date));
   }
 
-  void addExercise(
-    String category,
-    String exercise, {
-    ProgressionAlgorithm algorithm = ProgressionAlgorithm.standard,
-  }) {
+  /// Exercises logged most recently, without the ones already in [session].
+  List<(String category, String exercise)> recentExercises({int limit = 8}) {
+    final open = {for (final e in session) (e.category, e.exercise)};
+    final recent = <(String, String)>{};
+    for (final s in history) {
+      final e = (s.category, s.exercise);
+      if (!open.contains(e)) recent.add(e);
+      if (recent.length == limit) break;
+    }
+    return recent.toList();
+  }
+
+  void addExercise(String category, String exercise) {
     if (session.any((e) => e.exercise == exercise && e.category == category)) {
       return;
-    }
-    if (exerciseTypeOf(category) == ExerciseType.strength) {
-      final previous = _progressionAlgorithms[exercise];
-      _progressionAlgorithms[exercise] = algorithm;
-      _saveProgressionAlgorithms();
-      if (algorithm == ProgressionAlgorithm.plateauBreaker &&
-          previous != ProgressionAlgorithm.plateauBreaker) {
-        _startPlateauBreakerCycle(exercise);
-      }
     }
     final ex = SessionExercise(
       exercise: exercise,
       category: category,
       trainingMode: trainingModeFor(exercise),
-      progressionAlgorithm: algorithm,
+      progressionAlgorithm: progressionAlgorithmFor(exercise),
     );
     _applyRec(ex);
     session.add(ex);
@@ -548,15 +569,47 @@ class LogViewModel extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
-  void logSet(int exerciseIndex, WorkoutSet set) {
-    session[exerciseIndex].sets.add(set);
-    history.insert(0, set);
-    _invalidateHistoryCache();
-    localSetCount++;
+  void setProgressionAlgorithm(int index, ProgressionAlgorithm algorithm) {
+    final ex = session[index];
+    if (ex.progressionAlgorithm == algorithm) return;
+    ex.progressionAlgorithm = algorithm;
+    _progressionAlgorithms[ex.exercise] = algorithm;
+    _saveProgressionAlgorithms();
+    if (algorithm == ProgressionAlgorithm.plateauBreaker) {
+      _startPlateauBreakerCycle(ex.exercise);
+    }
+    _applyRec(ex);
     notifyListeners();
-    _storage.appendSets([set]);
-    _scheduleReminderIfNeeded();
   }
+
+  /// Writes to the phone first and changes the screen only if that worked, so
+  /// the app never shows something that would be gone after a restart.
+  Future<bool> _write<T>(
+    Future<T> Function() write,
+    void Function(T saved) apply,
+  ) async {
+    final T saved;
+    try {
+      saved = await write();
+    } catch (e) {
+      debugPrint('Write failed: $e');
+      return false;
+    }
+    apply(saved);
+    _invalidateHistoryCache();
+    localSetCount = history.length;
+    notifyListeners();
+    return true;
+  }
+
+  /// These return false when the phone could not save the change. Show that with
+  /// `tellIfNotSaved`.
+  Future<bool> logSet(SessionExercise ex, WorkoutSet set) =>
+      _write(() => _storage.addSet(set), (saved) {
+        ex.sets.add(saved);
+        history.insert(0, saved);
+        _scheduleReminderIfNeeded();
+      });
 
   void _scheduleReminderIfNeeded() async {
     final prefs = _prefs ??= await SharedPreferences.getInstance();
@@ -566,84 +619,56 @@ class LogViewModel extends ChangeNotifier with WidgetsBindingObserver {
     NotificationService.scheduleWorkoutReminder();
   }
 
-  void removeSet(int exerciseIndex, int setIndex) {
-    final set = session[exerciseIndex].sets.removeAt(setIndex);
-    history.removeWhere(
-      (s) =>
-          s.date.millisecondsSinceEpoch == set.date.millisecondsSinceEpoch &&
-          s.exercise == set.exercise,
-    );
-    _invalidateHistoryCache();
-    localSetCount--;
-    notifyListeners();
-    _storage.deleteSet(set);
-  }
+  Future<bool> updateSet(WorkoutSet old, WorkoutSet updated) =>
+      _write(() => _storage.updateSet(old.id!, updated), (saved) {
+        final hi = history.indexOf(old);
+        if (hi != -1) history[hi] = saved;
+        for (final ex in session) {
+          final si = ex.sets.indexOf(old);
+          if (si == -1) continue;
+          ex.sets[si] = saved;
+          break;
+        }
+        _refreshRec(updated.exercise);
+      });
 
-  void updateSet(int exerciseIndex, int setIndex, WorkoutSet updated) {
-    final old = session[exerciseIndex].sets[setIndex];
-    session[exerciseIndex].sets[setIndex] = updated;
-    final hi = history.indexWhere(
-      (s) =>
-          s.date.millisecondsSinceEpoch == old.date.millisecondsSinceEpoch &&
-          s.exercise == old.exercise,
-    );
-    if (hi != -1) history[hi] = updated;
-    _invalidateHistoryCache();
-    _applyRec(session[exerciseIndex]);
-    notifyListeners();
-    _storage.updateSet(old, updated);
-  }
+  Future<bool> deleteSet(WorkoutSet set) =>
+      _write(() => _storage.deleteSets([set]), (_) {
+        history.remove(set);
+        for (final ex in session) {
+          if (ex.sets.remove(set)) break;
+        }
+        _refreshRec(set.exercise);
+      });
 
-  /// Updates a previously logged set regardless of which day it belongs to.
-  /// Used by History, Calendar, and the per-exercise detail view's edit flow
-  /// to correct past entries (today's live session is kept in sync too, if
-  /// the edited set happens to belong to it).
-  void updateHistorySet(WorkoutSet old, WorkoutSet updated) {
-    final hi = history.indexOf(old);
-    if (hi != -1) history[hi] = updated;
+  /// Puts back a set that [deleteSet] removed.
+  Future<bool> restoreSet(WorkoutSet set) =>
+      _write(() => _storage.addSet(set), (saved) {
+        final older = history.indexWhere((s) => s.date.isBefore(set.date));
+        history.insert(older == -1 ? history.length : older, saved);
+        if (_fmtDate(set.date) == _sessionDay) {
+          for (final ex in session) {
+            if (ex.exercise == set.exercise && ex.category == set.category) {
+              ex.sets.add(saved);
+              ex.sets.sort((a, b) => a.date.compareTo(b.date));
+              break;
+            }
+          }
+        }
+        _refreshRec(set.exercise);
+      });
 
+  Future<bool> removeExercise(SessionExercise ex) =>
+      _write(() => _storage.deleteSets(ex.sets), (_) {
+        session.remove(ex);
+        ex.sets.forEach(history.remove);
+        _saveSessionOrder();
+      });
+
+  void _refreshRec(String exercise) {
     for (final ex in session) {
-      final si = ex.sets.indexOf(old);
-      if (si != -1) {
-        ex.sets[si] = updated;
-        _applyRec(ex);
-        break;
-      }
+      if (ex.exercise == exercise) _applyRec(ex);
     }
-
-    _invalidateHistoryCache();
-    notifyListeners();
-    _storage.updateSet(old, updated);
-  }
-
-  /// Deletes a previously logged set regardless of which day it belongs to.
-  void deleteHistorySet(WorkoutSet set) {
-    history.remove(set);
-    for (final ex in session) {
-      if (ex.sets.remove(set)) break;
-    }
-
-    _invalidateHistoryCache();
-    localSetCount--;
-    notifyListeners();
-    _storage.deleteSet(set);
-  }
-
-  void removeExercise(int index) {
-    final sets = List<WorkoutSet>.from(session[index].sets);
-    session.removeAt(index);
-    for (final s in sets) {
-      history.removeWhere(
-        (h) =>
-            h.date.millisecondsSinceEpoch == s.date.millisecondsSinceEpoch &&
-            h.exercise == s.exercise,
-      );
-      _storage.deleteSet(s);
-    }
-    _invalidateHistoryCache();
-    localSetCount -= sets.length;
-    _saveSessionOrder();
-    notifyListeners();
   }
 
   Future<void> _loadHistory() async {
@@ -666,50 +691,71 @@ class LogViewModel extends ChangeNotifier with WidgetsBindingObserver {
       history = indexed.map((e) => e.value).toList();
       _invalidateHistoryCache();
       localSetCount = history.length;
-    } catch (e) {
-      debugPrint('History load error: $e');
     } finally {
       isHistoryLoading = false;
       notifyListeners();
     }
   }
 
-  Future<void> importCsvText(String csvText) async {
+  Future<void> importCsvText(String csvText) => _import(() async {
+    final (:added, :skipped) = await _storage.importFromCsvText(csvText);
+    final result = added > 0
+        ? 'Imported ${_count(added, 'set')}.'
+        : 'No new sets in that file.';
+    return skipped == 0
+        ? result
+        : '$result ${_count(skipped, 'row')} could not be read.';
+  });
+
+  Future<void> restoreBackup(String text) => _import(() async {
+    final added = await LocalBackup(_storage).restore(text);
+    return 'Backup restored. ${_count(added, 'set')} added, nothing replaced.';
+  });
+
+  static String _count(int n, String thing) => '$n $thing${n == 1 ? '' : 's'}';
+
+  Future<void> _import(Future<String> Function() read) async {
     isImporting = true;
-    lastActionMessage = null;
+    lastAction = null;
     notifyListeners();
     try {
-      final count = await _storage.importFromCsvText(csvText);
+      final before = localSetCount;
+      final text = await read();
       await _loadHistory();
+      await _loadTrainingModes();
+      await _loadProgressionAlgorithms();
+      await _loadPlateauBreakerCycleStart();
+      await _loadDayMetadata();
       _rebuildDict();
       _loadTodaySession();
-      lastActionMessage = count > 0
-          ? 'Imported $count sets from CSV.'
-          : 'No new sets found. Everything in that file is already imported.';
-      if (count > 0) NotificationService.scheduleWorkoutReminder();
+      lastAction = (text: text, failed: false);
+      if (localSetCount > before) {
+        NotificationService.scheduleWorkoutReminder();
+      }
+    } on FormatException catch (e) {
+      lastAction = (text: e.message, failed: true);
     } catch (e) {
-      lastActionMessage = 'Import failed: $e';
+      debugPrint('Import failed: $e');
+      reportFailure('That file could not be imported.');
     } finally {
       isImporting = false;
       notifyListeners();
     }
   }
 
-  /// Builds the full FitNotes-compatible CSV export, or null (with
-  /// [lastActionMessage] set) if it fails.
-  Future<Uint8List?> exportCsvBytes() async {
-    isExporting = true;
-    lastActionMessage = null;
+  Future<Uint8List> exportCsv() => _storage.exportAsCsvBytes();
+
+  Future<Uint8List> exportBackup() async =>
+      utf8.encode(await LocalBackup(_storage).write());
+
+  void reportFailure(String text) {
+    lastAction = (text: text, failed: true);
     notifyListeners();
-    try {
-      return await _storage.exportAsCsvBytes();
-    } catch (e) {
-      lastActionMessage = 'Export failed: $e';
-      return null;
-    } finally {
-      isExporting = false;
-      notifyListeners();
-    }
+  }
+
+  void dismissLastAction() {
+    lastAction = null;
+    notifyListeners();
   }
 
   Future<void> clearLocalData() async {
@@ -718,19 +764,13 @@ class LogViewModel extends ChangeNotifier with WidgetsBindingObserver {
     final prefs = _prefs ??= await SharedPreferences.getInstance();
     await prefs.remove(_sessionOrderKey);
     await prefs.remove(_sessionOrderDateKey);
+    _dayMetadata = {};
+    _trainingModes = {};
+    _progressionAlgorithms = {};
+    _plateauBreakerCycleStart = {};
     await _loadHistory();
     _rebuildDict();
     session.clear();
-    notifyListeners();
-  }
-
-  void reportImportFailure(String message) {
-    lastActionMessage = message;
-    notifyListeners();
-  }
-
-  void dismissLastActionMessage() {
-    lastActionMessage = null;
     notifyListeners();
   }
 

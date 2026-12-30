@@ -10,7 +10,6 @@ from pipeline import (
     STRENGTH_CATEGORIES,
     _tag_comment,
     build_features,
-    calculate_hybrid_1rm,
     run_pipeline,
 )
 
@@ -50,40 +49,6 @@ _SQUAT_FILLER = [
     "2025-11-01,Squat,Legs,147,5,",
     "2025-11-08,Squat,Legs,150,5,",
 ]
-
-
-# calculate_hybrid_1rm
-class TestCalculateHybrid1RM:
-    def test_zero_reps_returns_zero(self):
-        assert calculate_hybrid_1rm(100, 0) == 0
-
-    def test_one_rep_equals_weight(self):
-        assert calculate_hybrid_1rm(100, 1) == pytest.approx(100.0, abs=0.1)
-
-    def test_brzycki_for_six_reps(self):
-        expected = 100 / (1.0278 - 0.0278 * 6)
-        assert calculate_hybrid_1rm(100, 6) == pytest.approx(expected, abs=0.1)
-
-    def test_epley_for_seven_reps(self):
-        expected = 100 * (1 + 0.0333 * 7)
-        assert calculate_hybrid_1rm(100, 7) == pytest.approx(expected, abs=0.1)
-
-    def test_mayhew_for_twelve_reps(self):
-        expected = (100 * 100) / (52.2 + 41.9 * np.exp(-0.055 * 12))
-        assert calculate_hybrid_1rm(100, 12) == pytest.approx(expected, abs=0.1)
-
-    def test_scales_linearly_with_weight(self):
-        assert calculate_hybrid_1rm(200, 5) == pytest.approx(
-            calculate_hybrid_1rm(100, 5) * 2, abs=0.01
-        )
-
-    def test_boundary_6_uses_brzycki_not_epley(self):
-        brzycki = 100 / (1.0278 - 0.0278 * 6)
-        assert calculate_hybrid_1rm(100, 6) == pytest.approx(brzycki, abs=0.01)
-
-    def test_boundary_7_uses_epley_not_brzycki(self):
-        epley = 100 * (1 + 0.0333 * 7)
-        assert calculate_hybrid_1rm(100, 7) == pytest.approx(epley, abs=0.01)
 
 
 # tag_comment
@@ -277,3 +242,37 @@ class TestRunPipeline:
         assert isinstance(STRENGTH_CATEGORIES, set)
         assert "Chest" in STRENGTH_CATEGORIES
         assert "Cardio" not in STRENGTH_CATEGORIES
+
+
+@pytest.mark.parametrize(
+    ("comment", "expected"),
+    [
+        ("not tired today", (0, 0)),
+        ("nothing felt wrong", (0, 0)),
+        ("not tired, but form is off", (1, 0)),
+        ("not bad, tired", (0, 1)),
+        ("tired, no rest day this week", (0, 1)),
+        ("no luck, couldn't finish", (1, 0)),
+    ],
+)
+def test_negated_notes_are_not_problems(comment, expected):
+    assert _tag_comment(comment)[:2] == expected
+
+
+def test_a_csv_without_notes_still_trains():
+    rows = "".join(f"2026-01-{d:02d},Squat,Legs,{100 + d},8\n" for d in range(1, 13))
+    X, _, _ = build_features(io.StringIO("Date,Exercise,Category,Weight,Reps\n" + rows))
+    assert len(X) == 12
+
+
+def test_weights_in_kg_are_converted_to_lbs():
+    header = "Date,Exercise,Category,Weight,Weight Unit,Reps"
+    days = pd.date_range("2026-01-01", periods=12, freq="7D").strftime("%Y-%m-%d")
+
+    def peak(weight: float, unit: str) -> float:
+        rows = [f"{day},Squat,Legs,{weight},{unit},5" for day in days]
+        file = io.BytesIO("\n".join([header, *rows]).encode())
+        return build_features(file)[2]["Max_Weight"].iloc[0]
+
+    assert peak(100, "kgs") == pytest.approx(220.46, abs=0.01)
+    assert peak(100, "lbs") == 100

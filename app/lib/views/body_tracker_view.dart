@@ -5,6 +5,7 @@ import 'package:repiq/services/units_controller.dart';
 import 'package:repiq/utils/date_format.dart';
 import 'package:repiq/viewmodels/body_tracker_viewmodel.dart';
 import 'package:repiq/views/widgets/metric_chart.dart';
+import 'package:repiq/views/widgets/tell_if_not_saved.dart';
 
 const _typeLabel = {
   BodyMeasurementType.weight: 'Bodyweight',
@@ -120,8 +121,10 @@ class _BodyTrackerScaffoldState extends State<_BodyTrackerScaffold> {
       builder: (_) => _AddMeasurementDialog(
         type: type,
         unitLabel: _unitFor(type, units),
-        onSave: (value) =>
-            vm.addMeasurement(type, _toStored(value, type, units)),
+        onSave: (value) => tellIfNotSaved(
+          context,
+          vm.addMeasurement(type, _toStored(value, type, units)),
+        ),
       ),
     );
   }
@@ -143,7 +146,9 @@ class _HistoryTab extends StatelessWidget {
               'No ${_typeLabel[type]!.toLowerCase()} readings yet.\n'
               'Tap + to log one.',
               textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.grey),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
           );
         }
@@ -163,9 +168,13 @@ class _HistoryTab extends StatelessWidget {
                   '${monthAbbrev(m.date.month)} ${m.date.day}, ${m.date.year}',
                 ),
                 trailing: IconButton(
-                  icon: const Icon(Icons.delete_outline, color: Colors.grey),
+                  icon: Icon(
+                    Icons.delete_outline,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                  tooltip: 'Delete',
                   onPressed: () =>
-                      context.read<BodyTrackerViewModel>().deleteMeasurement(m),
+                      tellIfNotSaved(context, vm.deleteMeasurement(m)),
                 ),
               ),
             );
@@ -243,8 +252,11 @@ class _AddMeasurementDialogState extends State<_AddMeasurementDialog> {
 
   void _save() {
     final value = double.tryParse(_controller.text.trim());
-    if (value == null || value <= 0) {
-      setState(() => _error = 'Enter a valid number');
+    final fat = widget.type == BodyMeasurementType.bodyFat;
+    if (value == null || value <= 0 || value > (fat ? 75 : 1500)) {
+      setState(
+        () => _error = fat ? 'Enter a number up to 75' : 'Enter your weight',
+      );
       return;
     }
     widget.onSave(value);

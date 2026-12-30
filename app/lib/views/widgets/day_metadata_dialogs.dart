@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:repiq/models/day_metadata.dart';
 import 'package:repiq/viewmodels/log_viewmodel.dart';
+import 'package:repiq/views/widgets/tell_if_not_saved.dart';
 
 /// Shows a dialog to add/edit the whole-day comment for [dateKey].
 Future<void> showWorkoutCommentDialog(
@@ -14,12 +15,15 @@ Future<void> showWorkoutCommentDialog(
     context: context,
     builder: (_) => _WorkoutCommentDialog(
       initialComment: existing.comment,
-      onSave: (comment) => vm.setDayMetadata(
-        dateKey,
-        DayMetadata(
-          comment: comment,
-          startTime: existing.startTime,
-          endTime: existing.endTime,
+      onSave: (comment) => tellIfNotSaved(
+        context,
+        vm.setDayMetadata(
+          dateKey,
+          DayMetadata(
+            comment: comment,
+            startTime: existing.startTime,
+            endTime: existing.endTime,
+          ),
         ),
       ),
     ),
@@ -130,12 +134,15 @@ Future<void> showWorkoutTimeDialog(
           ),
           ElevatedButton(
             onPressed: () {
-              vm.setDayMetadata(
-                dateKey,
-                DayMetadata(
-                  comment: existing.comment,
-                  startTime: _formatTime(start),
-                  endTime: _formatTime(end),
+              tellIfNotSaved(
+                context,
+                vm.setDayMetadata(
+                  dateKey,
+                  DayMetadata(
+                    comment: existing.comment,
+                    startTime: _formatTime(start),
+                    endTime: _formatTime(end),
+                  ),
                 ),
               );
               Navigator.pop(dialogContext);
@@ -190,11 +197,18 @@ class DayMetaBanner extends StatelessWidget {
               if (timeLabel != null)
                 Row(
                   children: [
-                    const Icon(Icons.schedule, size: 14, color: Colors.grey),
+                    Icon(
+                      Icons.schedule,
+                      size: 14,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                     const SizedBox(width: 6),
                     Text(
                       timeLabel,
-                      style: const TextStyle(color: Colors.grey, fontSize: 12),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        fontSize: 12,
+                      ),
                     ),
                   ],
                 ),
@@ -203,17 +217,17 @@ class DayMetaBanner extends StatelessWidget {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.chat_bubble_outline,
                       size: 14,
-                      color: Colors.grey,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
                         meta.comment,
-                        style: const TextStyle(
-                          color: Colors.grey,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                           fontSize: 12,
                           fontStyle: FontStyle.italic,
                         ),

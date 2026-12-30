@@ -1,12 +1,15 @@
 # RepIQ app
 
 The Android half of [RepIQ](../readme.md), written in Flutter. Workouts are stored in SQLite on the
-phone, and suggestions come from fixed rules in `LocalRecommendationEngine`, so it works offline.
+phone, and suggestions come from fixed rules in `lib/services/suggestions/`, so it works offline.
 
 - Log: Pick an exercise and save sets
 - History: Sets grouped by day and exercise
 - Progress: Charts of estimated one-rep max, top weight and volume
-- Settings: CSV import and export, units, theme, and clearing data
+- Settings: CSV import and export, full backup, units, weight step, theme, and clearing data
+
+Every change is written to the phone before the screen shows it. If that fails, the app says so and your
+entry stays in the form.
 
 It also has a rest timer that alerts you in the background, and a separate progression mode for exercises
 that have stalled.
@@ -25,7 +28,8 @@ flutter test
 `flutter build apk --release` writes the APK to `build/app/outputs/flutter-apk/`.
 
 To bring in FitNotes history, open Settings, tap Import CSV and pick the file. Importing the same file
-twice does not duplicate sets.
+twice does not duplicate sets. The CSV only has sets. Save Full Backup makes a file that also has body readings,
+day notes and exercise settings.
 
 ## Layout
 

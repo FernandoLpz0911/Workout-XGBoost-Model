@@ -1,7 +1,7 @@
 import 'dart:math';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
-import 'package:repiq/services/local_recommendation_engine.dart';
+import 'package:repiq/services/suggestions/one_rep_max.dart';
 import 'package:repiq/models/workout_set.dart';
 import 'package:repiq/theme/app_theme.dart';
 
@@ -45,7 +45,7 @@ List<ChartPoint> computeExerciseSeries(
   for (final s in relevant) {
     final key = WorkoutSet.fmtDateStatic(s.date);
     sessions.putIfAbsent(key, () => _SessionAgg(s.date));
-    final oneRM = LocalRecommendationEngine.calcOneRM(s.weight, s.reps);
+    final oneRM = oneRepMax(s.weight, s.reps);
     final vol = s.weight * s.reps;
     sessions[key]!.maxOneRM = max(sessions[key]!.maxOneRM, oneRM);
     sessions[key]!.maxWeight = max(sessions[key]!.maxWeight, s.weight);
@@ -127,7 +127,10 @@ class MetricChart extends StatelessWidget {
               reservedSize: 52,
               getTitlesWidget: (val, _) => Text(
                 axisLabel(val),
-                style: const TextStyle(color: Colors.grey, fontSize: 11),
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  fontSize: 11,
+                ),
               ),
             ),
           ),
@@ -143,7 +146,10 @@ class MetricChart extends StatelessWidget {
                   padding: const EdgeInsets.only(top: 6),
                   child: Text(
                     bottomLabel(data[i].date),
-                    style: const TextStyle(color: Colors.grey, fontSize: 10),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontSize: 10,
+                    ),
                   ),
                 );
               },
@@ -159,7 +165,10 @@ class MetricChart extends StatelessWidget {
               final d = data[i].date;
               return LineTooltipItem(
                 '${tooltipTitle(d)}\n',
-                const TextStyle(color: Colors.grey, fontSize: 11),
+                TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  fontSize: 11,
+                ),
                 children: [
                   TextSpan(
                     text: tooltipValue(s.y),
@@ -239,11 +248,11 @@ class NotEnoughChartData extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Center(
+    return Center(
       child: Text(
         'Not enough sessions to draw a chart.\nLog at least 2 sessions.',
         textAlign: TextAlign.center,
-        style: TextStyle(color: Colors.grey),
+        style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
       ),
     );
   }

@@ -7,16 +7,15 @@ import 'package:repiq/models/workout_set.dart';
 /// Formats one day's logged sets as shareable plain text and hands off to
 /// the OS share sheet.
 class ShareService {
-  /// Hands the full FitNotes-compatible CSV export off to the OS share
-  /// sheet, so the user can save it to Drive/Files, email it, etc. for
-  /// analysis outside the app.
-  static Future<void> shareCsvExport(Uint8List csvBytes) async {
+  /// Opens the share sheet with a file, so the user picks where it goes.
+  static Future<void> shareFile(Uint8List bytes, String extension) async {
+    final day = DateTime.now().toIso8601String().substring(0, 10);
     final file = XFile.fromData(
-      csvBytes,
-      name: 'repiq_export_${DateTime.now().millisecondsSinceEpoch}.csv',
-      mimeType: 'text/csv',
+      bytes,
+      name: 'repiq_$day.$extension',
+      mimeType: extension == 'csv' ? 'text/csv' : 'application/json',
     );
-    await Share.shareXFiles([file], subject: 'RepIQ Workout Export');
+    await Share.shareXFiles([file], subject: 'RepIQ $day');
   }
 
   static Future<void> shareDay(

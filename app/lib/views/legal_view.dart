@@ -25,7 +25,11 @@ class LegalView extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
         child: Text(
           body,
-          style: const TextStyle(color: Colors.grey, fontSize: 13, height: 1.7),
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            fontSize: 13,
+            height: 1.7,
+          ),
         ),
       ),
     );
@@ -65,7 +69,7 @@ By using RepIQ you agree to these terms.
 
 2. DESCRIPTION OF SERVICE
 
-RepIQ is a free, open-source, fully offline workout logging and machine learning recommendation app. It provides exercise suggestions based on your logged history using on-device algorithms. No internet connection is required.
+RepIQ is a free, open-source, fully offline workout log. It suggests weights and reps from your logged history, using fixed training rules that run on your device. No internet connection is required.
 
 3. NOT MEDICAL ADVICE
 

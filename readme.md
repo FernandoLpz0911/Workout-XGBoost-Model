@@ -12,22 +12,32 @@ without each other:
 
 There is no account or cloud service. Each part keeps its data on the machine it runs on.
 
-<p align="center"><img src="docs/screenshot.png" alt="RepIQ onboarding screen" width="300"></p>
+<p align="center"><img src="docs/logging.png" alt="Logging a bench press set, with the suggestion and the last session on top" width="300"></p>
 
 ## How a suggestion is made
 
-1. Estimate strength. Every set is turned into an estimated one-rep max. The formula depends on the
-   reps: Brzycki for 1-6, Epley for 7-11, Mayhew for 12 or more.
-2. Read the notes. Keywords in set notes ("too heavy", "grip gave out") mark form problems, fatigue,
-   drop sets and warm-ups.
-3. Apply the rules in order. Form problems repeat the weight. A plateau (less than 2% gain in four
-   sessions) drops it to 60%. Hitting the rep target adds weight. Otherwise the goal is more reps.
-4. Check against predicted strength. If the target needs more than the person is predicted to have,
-   the weight is lowered. Arms and shoulders have a stricter limit.
+1. Estimate strength. Every set is turned into an estimated one-rep max: Brzycki up to 10 reps, Mayhew
+   from 15, and a mix in between so that one more rep always counts for more.
+2. Read the notes. Words like "too heavy" or "grip gave out" mark form problems and fatigue. Warm-ups
+   and drop sets are left out.
+3. Apply the rules in order. Form problems repeat the weight. Less than 2% gain in four sessions means
+   one easy session. Reaching the rep target adds weight. Otherwise the goal is one more rep.
+4. In the API only, compare the target with the predicted strength and lower the weight if it is too much.
+
+The easy session (a deload) is half the sets at 90% of the weight, then back to the usual weight. The first
+version dropped to 60% and had no memory of doing so. The light session looked like one more flat one, so
+a simulated lifter who followed every suggestion from 100 lbs was sent to 60, 35, 20 and in the end 5. Each rule had
+passed its own test. Now the rules keep track of the last deload, and a test follows the advice for 30
+sessions. In a [2023 study](https://pmc.ncbi.nlm.nih.gov/articles/PMC10511399/) every coach on the panel agreed
+that a deload can mean fewer sets, and most said the weight can stay high. The exact numbers here, half and
+90%, do not come from the study.
+
+The app and the API each have a copy of the rules, one in Dart and one in Python. Both test suites run the
+cases in `shared/suggestion_cases.json`, so changing one copy alone fails CI.
 
 ## Run the API
 
-Needs Python 3.10 or newer.
+Needs Python 3.12 or 3.13. The API has no login, so run it only on your own computer.
 
 ```bash
 git clone https://github.com/FernandoLpz0911/Workout-XGBoost-Model.git
@@ -41,7 +51,7 @@ Or with Docker, keeping trained models between restarts:
 
 ```bash
 docker build -t repiq-api .
-docker run -p 8080:8080 -v repiq-data:/app/models repiq-api
+docker run -p 127.0.0.1:8080:8080 -v repiq-data:/app/models repiq-api
 ```
 
 Train on a CSV exported from the FitNotes app, then ask for a suggestion:
@@ -56,6 +66,8 @@ curl -X POST http://localhost:8080/recommend \
   -H "Content-Type: application/json" \
   -d '{"exercise": "Bench Press", "category": "Chest", "mode": "hypertrophy"}'
 ```
+
+Training runs in the background. `GET /train/status` says when it is done, or what was wrong with the file.
 
 `X-User-ID` is any name you pick, using letters, digits and `.` `_` `@` `-`. `mode` is `hypertrophy` or
 `strength`. All endpoints are listed at `http://localhost:8080/docs`.
@@ -83,12 +95,15 @@ pip install pytest pytest-cov httpx
 pytest
 ```
 
-CI also checks formatting and lint, and runs the Flutter tests with a minimum of 95% line coverage.
+CI also checks formatting and lint, and runs the Flutter tests. The models, the suggestion rules and the
+storage code need at least 95% line coverage. The logging, history and calendar screens have tests too.
 
 ## Layout
 
-- `api.py`: Endpoints and the suggestion rules
+- `api.py`: Endpoints
+- `rules.py`: The suggestion rules
 - `pipeline.py`: CSV parsing, features and training
 - `evaluate.py`: Compares the model with simple rules on held-out sessions
+- `shared/`: Suggestion cases that both parts are tested with
 - `app/`: Flutter app
 - `tests/`: Python tests

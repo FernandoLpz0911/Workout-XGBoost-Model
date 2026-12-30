@@ -28,7 +28,7 @@ class RestTimer extends ChangeNotifier {
 
   SharedPreferences? _prefs;
 
-  final _player = AudioPlayer();
+  AudioPlayer? _player; // created the first time the timer beeps
 
   RestTimer() {
     _loadSettings();
@@ -94,7 +94,7 @@ class RestTimer extends ChangeNotifier {
 
   set volume(double v) {
     _volume = v;
-    _player.setVolume(v);
+    _player?.setVolume(v);
     _saveSettings();
     notifyListeners();
   }
@@ -158,15 +158,16 @@ class RestTimer extends ChangeNotifier {
 
   void _playSound() async {
     try {
-      await _player.setVolume(_volume);
-      await _player.play(BytesSource(_beepWav));
+      final player = _player ??= AudioPlayer();
+      await player.setVolume(_volume);
+      await player.play(BytesSource(_beepWav));
     } catch (_) {}
   }
 
   @override
   void dispose() {
     _timer?.cancel();
-    _player.dispose();
+    _player?.dispose();
     super.dispose();
   }
 }

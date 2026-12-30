@@ -4,12 +4,13 @@ import 'package:repiq/services/local_storage_service.dart';
 
 /// Loads and mutates body-tracker readings (bodyweight, body fat %).
 class BodyTrackerViewModel extends ChangeNotifier {
-  final _storage = LocalStorageService();
+  final LocalStorageService _storage;
 
   List<BodyMeasurement> measurements = [];
   bool isLoading = true;
 
-  BodyTrackerViewModel() {
+  BodyTrackerViewModel({LocalStorageService? storage})
+    : _storage = storage ?? LocalStorageService() {
     _load();
   }
 
@@ -23,21 +24,33 @@ class BodyTrackerViewModel extends ChangeNotifier {
       measurements.where((m) => m.type == type).toList()
         ..sort((a, b) => a.date.compareTo(b.date));
 
-  Future<void> addMeasurement(BodyMeasurementType type, double value) async {
-    final id = await _storage.addBodyMeasurement(
-      BodyMeasurement(date: DateTime.now(), type: type, value: value),
+  /// These return false when the phone could not save the change.
+  Future<bool> addMeasurement(BodyMeasurementType type, double value) async {
+    final reading = BodyMeasurement(
+      date: DateTime.now(),
+      type: type,
+      value: value,
     );
-    measurements = [
-      ...measurements,
-      BodyMeasurement(id: id, date: DateTime.now(), type: type, value: value),
-    ];
+    try {
+      final id = await _storage.addBodyMeasurement(reading);
+      measurements = [...measurements, reading.copyWith(id: id)];
+    } catch (e) {
+      debugPrint('Write failed: $e');
+      return false;
+    }
     notifyListeners();
+    return true;
   }
 
-  Future<void> deleteMeasurement(BodyMeasurement m) async {
-    if (m.id == null) return;
-    await _storage.deleteBodyMeasurement(m.id!);
+  Future<bool> deleteMeasurement(BodyMeasurement m) async {
+    try {
+      await _storage.deleteBodyMeasurement(m.id!);
+    } catch (e) {
+      debugPrint('Write failed: $e');
+      return false;
+    }
     measurements = measurements.where((x) => x.id != m.id).toList();
     notifyListeners();
+    return true;
   }
 }

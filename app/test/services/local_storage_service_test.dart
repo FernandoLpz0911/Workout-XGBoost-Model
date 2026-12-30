@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:repiq/models/body_measurement.dart';
+import 'package:repiq/models/day_metadata.dart';
+import 'package:repiq/models/weight_unit.dart';
 import 'package:repiq/models/workout_set.dart';
 import 'package:repiq/services/local_storage_service.dart';
 
@@ -190,16 +192,80 @@ void main() {
 2026-01-15,Squat,Legs,200.0,lbs,5,,,,
 ''';
 
+  test('counts the CSV rows that could not be read', () async {
+    final result = await storage.importFromCsvText(
+      'Date,Exercise,Category,Weight,Weight Unit,Reps\n'
+      '2026-01-01,Squat,Legs,100,lbs,5\n'
+      'not a date,Squat,Legs,100,lbs,5\n'
+      '2026-01-01,Squat,Legs,heavy,lbs,5\n'
+      '2026-01-01,Squat,Legs,,,\n'
+      '\n',
+    );
+    expect(result, (added: 1, skipped: 3));
+  });
+
   group('importFromCsvText', () {
+    const header =
+        'Date,Exercise,Category,Weight,Weight Unit,Reps,Distance,'
+        'Distance Unit,Time,Comment';
+
+    test('converts weights in kg to lbs', () async {
+      await storage.importFromCsvText(
+        '$header\n2026-01-15,Squat,Legs,100.0,kgs,5,,,,\n',
+      );
+      expect((await storage.loadAll()).single.weight, closeTo(220.46, 0.01));
+    });
+
+    test('importing the app\'s own export adds nothing', () async {
+      await storage.appendSets([
+        WorkoutSet(
+          date: DateTime(2026, 1, 15, 18),
+          exercise: 'Squat',
+          category: 'Legs',
+          weight: displayToLbs(60, WeightUnit.kg),
+          reps: 5,
+          comment: 'left knee sore\n"easy" otherwise, though',
+        ),
+        WorkoutSet(
+          date: DateTime(2026, 1, 15, 19),
+          exercise: 'General Running',
+          category: 'Cardio',
+          distance: 3.107,
+          distanceUnit: 'mi',
+          duration: '0:28:00',
+        ),
+      ]);
+      final csv = utf8.decode(await storage.exportAsCsvBytes());
+      expect((await storage.importFromCsvText(csv)).added, 0);
+      expect(await storage.count(), 2);
+    });
+
+    test('an unclosed quote does not swallow the next rows', () async {
+      final (added: added, skipped: _) = await storage.importFromCsvText(
+        '$header\n'
+        '2026-01-15,Squat,Legs,200.0,lbs,5,,,,"heavy\n'
+        '2026-01-16,Squat,Legs,205.0,lbs,5,,,,used a 10" box\n',
+      );
+      expect(added, 2);
+      expect((await storage.loadAll()).map((s) => s.comment).toSet(), {
+        'heavy',
+        'used a 10" box',
+      });
+    });
+
     test('imports new rows and returns the count', () async {
-      final count = await storage.importFromCsvText(validCsv);
+      final (added: count, skipped: _) = await storage.importFromCsvText(
+        validCsv,
+      );
       expect(count, 2);
       expect(await storage.count(), 2);
     });
 
     test('does not import duplicate rows', () async {
       await storage.importFromCsvText(validCsv);
-      final count = await storage.importFromCsvText(validCsv);
+      final (added: count, skipped: _) = await storage.importFromCsvText(
+        validCsv,
+      );
       expect(count, 0);
       expect(await storage.count(), 2);
     });
@@ -215,7 +281,9 @@ void main() {
 2026-01-16,Squat,Legs,200.0,lbs,5,,,,
 ''';
       await storage.importFromCsvText(firstBatch);
-      final count = await storage.importFromCsvText(secondBatch);
+      final (added: count, skipped: _) = await storage.importFromCsvText(
+        secondBatch,
+      );
       expect(count, 1);
       expect(await storage.count(), 2);
     });
@@ -232,7 +300,7 @@ void main() {
 2026-01-15,Bench Press,Chest,135.0,lbs,8,,,,
 2026-01-15,Bench Press,Chest,135.0,lbs,8,,,,
 ''';
-      final count = await storage.importFromCsvText(csv);
+      final (added: count, skipped: _) = await storage.importFromCsvText(csv);
       expect(count, 3);
       expect(await storage.count(), 3);
     });
@@ -246,7 +314,8 @@ void main() {
 2026-01-15,Bench Press,Chest,135.0,lbs,8,,,,
 ''';
       await storage.importFromCsvText(csv);
-      final secondImportCount = await storage.importFromCsvText(csv);
+      final (added: secondImportCount, skipped: _) = await storage
+          .importFromCsvText(csv);
       expect(secondImportCount, 0);
       expect(await storage.count(), 3);
     });
@@ -277,7 +346,7 @@ void main() {
     test('returns 0 for a header-only CSV', () async {
       const headerOnly =
           'Date,Exercise,Category,Weight,Weight Unit,Reps,Distance,Distance Unit,Time,Comment\n';
-      expect(await storage.importFromCsvText(headerOnly), 0);
+      expect((await storage.importFromCsvText(headerOnly)).added, 0);
     });
 
     test(
@@ -287,7 +356,7 @@ void main() {
             '''Date,Exercise,Category,Weight,Weight Unit,Reps,Distance,Distance Unit,Time,Comment
 2026-01-15,Mystery,Core,0,lbs,0,,,,"no data"
 ''';
-        expect(await storage.importFromCsvText(emptyRow), 0);
+        expect((await storage.importFromCsvText(emptyRow)).added, 0);
       },
     );
 
@@ -324,7 +393,7 @@ void main() {
           '''Date,Exercise,Category,Weight,Weight Unit,Reps,Distance,Distance Unit,Time,Comment
 2026-03-01,General Running,Cardio,0,lbs,0,3.14,mi,0:28:00,
 ''';
-      final count = await storage.importFromCsvText(csv);
+      final (added: count, skipped: _) = await storage.importFromCsvText(csv);
       expect(count, 1);
       final loaded = await storage.loadAll();
       expect(loaded.first.distance, closeTo(3.14, 0.001));
@@ -336,7 +405,7 @@ void main() {
       final csv =
           'Date,Exercise,Category,Weight,Weight Unit,Reps,Distance,Distance Unit,Time,Comment\r\n'
           '2026-01-15,Squat,Legs,200.0,lbs,5,,,,\r\n';
-      final count = await storage.importFromCsvText(csv);
+      final (added: count, skipped: _) = await storage.importFromCsvText(csv);
       expect(count, 1);
     });
   });
@@ -380,50 +449,56 @@ void main() {
     );
   });
 
-  group('deleteSet', () {
-    test('removes the matching set from the database', () async {
-      final set = strengthSet();
-      await storage.appendSets([set]);
-      expect(await storage.count(), 1);
-      await storage.deleteSet(set);
-      expect(await storage.count(), 0);
+  group('one set', () {
+    test('is deleted by its id, and no other', () async {
+      final a = await storage.addSet(strengthSet());
+      final b = await storage.addSet(strengthSet());
+      expect(a.id, isNot(b.id));
+      await storage.deleteSets([a]);
+      expect([for (final s in await storage.loadAll()) s.id], [b.id]);
     });
 
-    test('deletes only the targeted set, leaving others intact', () async {
-      final a = strengthSet(date: DateTime(2026, 1, 1));
-      final b = strengthSet(date: DateTime(2026, 1, 2), weight: 140.0);
-      await storage.appendSets([a, b]);
-      await storage.deleteSet(a);
-      final remaining = await storage.loadAll();
-      expect(remaining.length, 1);
-      expect(remaining.first.weight, 140.0);
+    test('keeps its id and place when it is edited', () async {
+      final set = await storage.addSet(strengthSet());
+      await storage.addSet(strengthSet());
+      final edited = await storage.updateSet(
+        set.id!,
+        strengthSet(weight: 145, reps: 6),
+      );
+      expect(edited.id, set.id);
+      final first = (await storage.loadAll()).first;
+      expect([first.id, first.weight, first.reps], [set.id, 145, 6]);
     });
 
-    test('no-op when the set is not in the database', () async {
-      await storage.deleteSet(strengthSet());
-      expect(await storage.count(), 0);
-    });
+    test(
+      'that was never saved cannot be deleted, and nothing else is',
+      () async {
+        final saved = await storage.addSet(strengthSet());
+        await expectLater(
+          storage.deleteSets([saved, strengthSet()]),
+          throwsA(isA<TypeError>()),
+        );
+        expect(await storage.count(), 1);
+      },
+    );
   });
 
-  group('updateSet', () {
-    test('replaces old set values with updated values', () async {
-      final original = strengthSet();
-      await storage.appendSets([original]);
-      final updated = strengthSet(weight: 145.0, reps: 6);
-      await storage.updateSet(original, updated);
-      final all = await storage.loadAll();
-      expect(all.length, 1);
-      expect(all.first.weight, 145.0);
-      expect(all.first.reps, 6);
-    });
-
-    test('count stays the same after update', () async {
-      final original = strengthSet();
-      await storage.appendSets([original]);
-      await storage.updateSet(original, strengthSet(weight: 150.0));
-      expect(await storage.count(), 1);
-    });
-  });
+  test(
+    'importing the app\'s own export after a deletion adds nothing',
+    () async {
+      final sets = [
+        for (final minute in [0, 5, 10])
+          await storage.addSet(
+            strengthSet(date: DateTime(2026, 1, 1, 10, minute)),
+          ),
+      ];
+      await storage.deleteSets([sets.first]);
+      final csv = utf8.decode(await storage.exportAsCsvBytes());
+      expect((await storage.importFromCsvText(csv)).added, 0);
+      await storage.deleteSets([sets.last]);
+      expect((await storage.importFromCsvText(csv)).added, 1);
+    },
+  );
 
   group('loadProgressionAlgorithms', () {
     test('returns empty map when nothing is saved', () async {
@@ -486,31 +561,21 @@ void main() {
     });
   });
 
-  group('saveDayMetadata / loadDayMetadata round-trip', () {
-    test('persists and restores day metadata keyed by date', () async {
-      await storage.saveDayMetadata({
-        '2026-01-15': {
-          'comment': 'great session',
-          'startTime': '09:00',
-          'endTime': '10:00',
-        },
-      });
-      final loaded = await storage.loadDayMetadata();
-      expect(loaded['2026-01-15']?['comment'], 'great session');
-      expect(loaded['2026-01-15']?['startTime'], '09:00');
-      expect(loaded['2026-01-15']?['endTime'], '10:00');
-    });
-
-    test('overwrites previous metadata on re-save', () async {
-      await storage.saveDayMetadata({
-        '2026-01-15': {'comment': 'first'},
-      });
-      await storage.saveDayMetadata({
-        '2026-01-15': {'comment': 'second'},
-      });
-      final loaded = await storage.loadDayMetadata();
-      expect(loaded['2026-01-15']?['comment'], 'second');
-    });
+  test('a day note is saved, replaced, and removed when empty', () async {
+    const day = '2026-01-15';
+    await storage.saveDayMetadata(
+      day,
+      const DayMetadata(comment: 'first', startTime: '09:00', endTime: '10:00'),
+    );
+    final note = (await storage.loadDayMetadata())[day]!;
+    expect(
+      [note.comment, note.startTime, note.endTime],
+      ['first', '09:00', '10:00'],
+    );
+    await storage.saveDayMetadata(day, const DayMetadata(comment: 'second'));
+    expect((await storage.loadDayMetadata())[day]!.comment, 'second');
+    await storage.saveDayMetadata(day, const DayMetadata());
+    expect(await storage.loadDayMetadata(), isEmpty);
   });
 
   group('body measurements', () {

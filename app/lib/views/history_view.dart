@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:repiq/models/workout_set.dart';
-import 'package:repiq/services/units_controller.dart';
 import 'package:repiq/viewmodels/log_viewmodel.dart';
 import 'package:repiq/views/exercise_detail_view.dart';
-import 'package:repiq/views/log_view.dart';
 import 'package:repiq/views/widgets/app_card.dart';
-import 'package:repiq/views/widgets/note_indicator.dart';
+import 'package:repiq/views/widgets/body_area.dart';
+import 'package:repiq/views/widgets/set_row.dart';
 
 /// Displays the full workout history grouped by date, then by exercise.
 class HistoryView extends StatelessWidget {
@@ -20,20 +19,29 @@ class HistoryView extends StatelessWidget {
           return const Center(child: CircularProgressIndicator());
         }
         if (vm.history.isEmpty) {
-          return const Center(
+          return Center(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                IconAvatar(icon: Icons.history, color: Colors.grey, radius: 40),
+                IconAvatar(
+                  icon: Icons.history,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  radius: 40,
+                ),
                 SizedBox(height: 16),
                 Text(
                   'No workout history yet.',
-                  style: TextStyle(fontSize: 18, color: Colors.grey),
+                  style: TextStyle(
+                    fontSize: 18,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
                 SizedBox(height: 8),
                 Text(
                   'Finish a session or import a FitNotes CSV in Settings.',
-                  style: TextStyle(color: Colors.grey),
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ],
             ),
@@ -69,9 +77,6 @@ class _DayCard extends StatelessWidget {
     for (final s in sets) {
       byExercise.putIfAbsent(s.exercise, () => []).add(s);
     }
-    final cs = Theme.of(context).colorScheme;
-    final dotColors = [cs.primary, cs.secondary, cs.tertiary];
-    final categories = sets.map((s) => s.category).toSet().take(3).toList();
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
@@ -83,22 +88,16 @@ class _DayCard extends StatelessWidget {
               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
             ),
             const SizedBox(width: 8),
-            for (var c = 0; c < categories.length; c++)
-              Container(
-                width: 7,
-                height: 7,
-                margin: const EdgeInsets.only(right: 4),
-                decoration: BoxDecoration(
-                  color: dotColors[c % dotColors.length],
-                  shape: BoxShape.circle,
-                ),
-              ),
+            BodyAreaDots(sets.map((s) => s.category)),
           ],
         ),
         subtitle: Text(
           '${byExercise.length} exercise${byExercise.length == 1 ? '' : 's'}'
           '  ·  ${sets.length} set${sets.length == 1 ? '' : 's'}',
-          style: const TextStyle(color: Colors.grey, fontSize: 13),
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            fontSize: 13,
+          ),
         ),
         children: byExercise.entries
             .map((e) => ExerciseHistorySection(exercise: e.key, sets: e.value))
@@ -122,7 +121,6 @@ class ExerciseHistorySection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final primary = Theme.of(context).colorScheme.primary;
-    final unit = context.watch<UnitsController>().unit;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
       child: Column(
@@ -164,69 +162,16 @@ class ExerciseHistorySection extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 4),
-                const Icon(Icons.chevron_right, size: 16, color: Colors.grey),
+                Icon(
+                  Icons.chevron_right,
+                  size: 16,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ],
             ),
           ),
           const SizedBox(height: 6),
-          ...sets.asMap().entries.map((entry) {
-            final i = entry.key;
-            final s = entry.value;
-            return Padding(
-              padding: const EdgeInsets.symmetric(vertical: 2),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 40,
-                    child: Text(
-                      '${s.category == 'Cardio' ? 'Lap' : 'Set'} ${i + 1}',
-                      style: const TextStyle(color: Colors.grey, fontSize: 12),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    s.displayTextIn(unit),
-                    style: const TextStyle(fontSize: 13),
-                  ),
-                  const SizedBox(width: 4),
-                  NoteIndicator(comment: s.comment),
-                  const Spacer(),
-                  IconButton(
-                    icon: const Icon(
-                      Icons.edit_outlined,
-                      size: 16,
-                      color: Colors.grey,
-                    ),
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(),
-                    visualDensity: VisualDensity.compact,
-                    tooltip: 'Edit',
-                    onPressed: () => showEditSetDialog(
-                      context,
-                      existingSet: s,
-                      onSave: (updated) => context
-                          .read<LogViewModel>()
-                          .updateHistorySet(s, updated),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  IconButton(
-                    icon: const Icon(
-                      Icons.delete_outline,
-                      size: 16,
-                      color: Colors.grey,
-                    ),
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(),
-                    visualDensity: VisualDensity.compact,
-                    tooltip: 'Delete',
-                    onPressed: () =>
-                        context.read<LogViewModel>().deleteHistorySet(s),
-                  ),
-                ],
-              ),
-            );
-          }),
+          for (final (i, s) in sets.indexed) SetRow(number: i + 1, set: s),
           const Divider(height: 16),
         ],
       ),

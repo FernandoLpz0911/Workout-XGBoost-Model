@@ -4,6 +4,7 @@ import 'package:repiq/models/workout_set.dart';
 import 'package:repiq/viewmodels/log_viewmodel.dart';
 import 'package:repiq/views/day_detail_view.dart';
 import 'package:repiq/views/history_view.dart';
+import 'package:repiq/views/widgets/body_area.dart';
 
 /// Month calendar with a dot per logged workout day. Tapping a day previews
 /// what was logged, with a "Go To" action that opens the full [DayDetailView].
@@ -47,7 +48,6 @@ class _CalendarViewState extends State<CalendarView> {
       builder: (context, vm, _) {
         final byDate = vm.historyByDate;
         final cs = Theme.of(context).colorScheme;
-        final dotColors = [cs.primary, cs.secondary, cs.tertiary];
 
         final first = DateTime(_month.year, _month.month, 1);
         final daysInMonth = DateTime(_month.year, _month.month + 1, 0).day;
@@ -60,12 +60,14 @@ class _CalendarViewState extends State<CalendarView> {
             actions: [
               IconButton(
                 icon: const Icon(Icons.chevron_left),
+                tooltip: 'Earlier month',
                 onPressed: () => setState(
                   () => _month = DateTime(_month.year, _month.month - 1),
                 ),
               ),
               IconButton(
                 icon: const Icon(Icons.chevron_right),
+                tooltip: 'Later month',
                 onPressed: () => setState(
                   () => _month = DateTime(_month.year, _month.month + 1),
                 ),
@@ -90,8 +92,10 @@ class _CalendarViewState extends State<CalendarView> {
                                     child: Center(
                                       child: Text(
                                         w,
-                                        style: const TextStyle(
-                                          color: Colors.grey,
+                                        style: TextStyle(
+                                          color: Theme.of(
+                                            context,
+                                          ).colorScheme.onSurfaceVariant,
                                           fontSize: 11,
                                           fontWeight: FontWeight.bold,
                                         ),
@@ -126,13 +130,6 @@ class _CalendarViewState extends State<CalendarView> {
                                   date.year == today.year &&
                                   date.month == today.month &&
                                   date.day == today.day;
-                              final categories = sets == null
-                                  ? const <String>[]
-                                  : sets
-                                        .map((s) => s.category)
-                                        .toSet()
-                                        .take(3)
-                                        .toList();
 
                               return InkWell(
                                 onTap: sets == null
@@ -164,31 +161,11 @@ class _CalendarViewState extends State<CalendarView> {
                                     const SizedBox(height: 3),
                                     SizedBox(
                                       height: 6,
-                                      child: Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        children: [
-                                          for (
-                                            var c = 0;
-                                            c < categories.length;
-                                            c++
-                                          )
-                                            Container(
-                                              width: 5,
-                                              height: 5,
-                                              margin:
-                                                  const EdgeInsets.symmetric(
-                                                    horizontal: 1,
-                                                  ),
-                                              decoration: BoxDecoration(
-                                                color:
-                                                    dotColors[c %
-                                                        dotColors.length],
-                                                shape: BoxShape.circle,
-                                              ),
-                                            ),
-                                        ],
-                                      ),
+                                      child: BodyAreaDots([
+                                        for (final s
+                                            in sets ?? const <WorkoutSet>[])
+                                          s.category,
+                                      ], size: 6),
                                     ),
                                   ],
                                 ),
@@ -200,11 +177,18 @@ class _CalendarViewState extends State<CalendarView> {
                     ),
                   ),
                 ),
+                const Padding(
+                  padding: EdgeInsets.only(top: 12),
+                  child: BodyAreaLegend(),
+                ),
                 Padding(
-                  padding: const EdgeInsets.only(top: 12),
+                  padding: const EdgeInsets.only(top: 8),
                   child: Text(
                     '${byDate.length} workout day${byDate.length == 1 ? '' : 's'} total',
-                    style: const TextStyle(color: Colors.grey, fontSize: 12),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontSize: 12,
+                    ),
                   ),
                 ),
               ],
