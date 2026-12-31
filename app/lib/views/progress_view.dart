@@ -179,16 +179,14 @@ class _ProgressViewState extends State<ProgressView> {
                   onChanged: (v) => setState(() => _selectedExercise = v),
                 ),
                 const SizedBox(height: 16),
-                Row(
+                Wrap(
+                  spacing: 8,
                   children: _metrics.map((m) {
                     final selected = m == _metric;
-                    return Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                        label: Text(m),
-                        selected: selected,
-                        onSelected: (_) => setState(() => _metric = m),
-                      ),
+                    return ChoiceChip(
+                      label: Text(m),
+                      selected: selected,
+                      onSelected: (_) => setState(() => _metric = m),
                     );
                   }).toList(),
                 ),
@@ -257,30 +255,26 @@ class _ProgressViewState extends State<ProgressView> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
+                Wrap(
+                  spacing: 8,
                   children: _Period.values.map((p) {
                     final selected = p == _period;
-                    return Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                        label: Text(_periodLabel[p]!),
-                        selected: selected,
-                        onSelected: (_) => setState(() => _period = p),
-                      ),
+                    return ChoiceChip(
+                      label: Text(_periodLabel[p]!),
+                      selected: selected,
+                      onSelected: (_) => setState(() => _period = p),
                     );
                   }).toList(),
                 ),
                 const SizedBox(height: 12),
-                Row(
+                Wrap(
+                  spacing: 8,
                   children: availableMetrics.map((m) {
                     final selected = m == _overviewMetric;
-                    return Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                        label: Text(_metricLabel[m]!),
-                        selected: selected,
-                        onSelected: (_) => setState(() => _overviewMetric = m),
-                      ),
+                    return ChoiceChip(
+                      label: Text(_metricLabel[m]!),
+                      selected: selected,
+                      onSelected: (_) => setState(() => _overviewMetric = m),
                     );
                   }).toList(),
                 ),
